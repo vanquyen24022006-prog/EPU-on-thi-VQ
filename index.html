@@ -3444,29 +3444,61 @@
     // =========================================================================
     // 9. TAB 4: IMPORT (.DOCX, .PDF, .TXT, .JSON) & BACKUP
     // =========================================================================
+    const Q_HEADER_REGEX = /^(?:Câu|Cau|Question|Bài|Bai)\s*(\d+)\s*(?:[\[\(\{<][^\]\)\}>:\n]{0,20}[\]\)\}>]?|[\]>]+)?\s*[:\.\)\-]?\s*(.*)$/i;
+    const Q_NUM_ONLY_REGEX = /^(\d{1,4})\s*[\.\:\)]\s+(.+)$/;
+    const BANK_OPT_REGEX = /\[\s*<\s*\$\s*>\s*\]/g;
+    const LETTER_OPT_LINE_REGEX = /^(\*?)\s*([A-H])\s*(\*?)\s*[\.\)\:]\s*(.*)$/i;
+    const ANS_LINE_REGEX = /^(?:Đáp\s*án|Dap\s*an|Answer)\s*[:\-]?\s*([A-H])\b/i;
+    const PAGE_NUM_REGEX = /^(?:Trang\s*)?\d{1,3}$/i;
+    const CHAPTER_LINE_REGEX = /^(?:(?:Chương|Phần|Part|Chapter)\s+[IVX\d]+|.+?,\s*Chương\s*\d+\s*)$/i;
+
+    // Bitmask cờ định dạng Word để nhận diện đáp án đúng
+    const STYLE_BOLD = 1;
+    const STYLE_UNDERLINE = 2;
+    const STYLE_HIGHLIGHT = 4;
+    const STYLE_COLOR = 8;
+    const STYLE_RED = 16;
+
     function splitInlineOptions(line) {
-      // Split lines like "A. foo   B. bar   C. baz   D. qux"
+      // Nếu dòng có chứa marker ngân hàng đề [<$>]
+      if (/\[\s*<\s*\$\s*>\s*\]/.test(line)) {
+        const parts = line.split(/(?=\[\s*<\s*\$\s*>\s*\])/g).map(p => p.trim()).filter(Boolean);
+        return parts.length > 0 ? parts : [line];
+      }
+      // Tách các phương án A. ... B. ... C. ... D. nằm trên cùng một dòng
       const parts = line.split(/(?=\s+\*?[A-H][\.\)]\s+)/g);
       return parts.length >= 2 ? parts.map(p => p.trim()).filter(Boolean) : [line];
     }
 
     function parsePlainTextQuestions(rawText) {
       if (!rawText || !rawText.trim()) return [];
-      const rawLines = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').map(l => l.trim()).filter(Boolean);
+      const rawLines = rawText
+        .replace(/\r\n/g, '\n')
+        .replace(/\r/g, '\n')
+        .split('\n')
+        .map(l => l.trim())
+        .filter(Boolean);
+
+      const hasExplicitCau = rawLines.some(l => Q_HEADER_REGEX.test(l));
+      const hasBankTag = rawLines.some(l => /\[\s*<\s*\$\s*>\s*\]/.test(l));
       const expanded = [];
       rawLines.forEach(l => expanded.push(...splitInlineOptions(l)));
-
-      const qRegex = /^(?:Câu|Cau|Question|Bài|Bai)?\s*(\d+)\s*[\.\:\)\-]\s*(.*)$/i;
-      const optRegex = /^(\*?)\s*([A-H])\s*(\*?)\s*[\.\)\:]\s*(.*)$/i;
-      const ansRegex = /^(?:Đáp\s*án|Dap\s*an|Answer)\s*[:\-]?\s*([A-H])\b/i;
 
       const result = [];
       let current = null;
       const letters = 'ABCDEFGH';
 
       for (const line of expanded) {
-        const qm = line.match(qRegex);
-        if (qm && !optRegex.test(line)) {
+        // Bỏ qua số trang đơn lẻ và tiêu đề chương
+        if (PAGE_NUM_REGEX.test(line)) continue;
+        if (CHAPTER_LINE_REGEX.test(line) && !/\[\s*<\s*\$\s*>\s*\]/.test(line)) continue;
+
+        let qm = line.match(Q_HEADER_REGEX);
+        if (!qm && !hasExplicitCau && !LETTER_OPT_LINE_REGEX.test(line)) {
+          qm = line.match(Q_NUM_ONLY_REGEX);
+        }
+
+        if (qm && !LETTER_OPT_LINE_REGEX.test(line)) {
           if (current && current.options.length >= 2) result.push(current);
           current = {
             id: result.length + 1,
@@ -3484,14 +3516,26 @@
         }
         if (!current) continue;
 
-        const am = line.match(ansRegex);
+        const am = line.match(ANS_LINE_REGEX);
         if (am) {
           const idx = letters.indexOf(am[1].toUpperCase());
           if (idx >= 0) current.correctIndex = idx;
           continue;
         }
 
-        const om = line.match(optRegex);
+        // Hỗ trợ phương án dạng ngân hàng đề [<$>]
+        const bankMatch = line.match(/^(\*?)\s*\[\s*<\s*\$\s*>\s*\]\s*(\*?)\s*(.*)$/);
+        if (bankMatch) {
+          if (bankMatch[1] === '*' || bankMatch[2] === '*') {
+            current.correctIndex = current.options.length;
+          }
+          current.options.push((bankMatch[3] || '').trim());
+          current.optionImages.push(null);
+          continue;
+        }
+
+        // Hỗ trợ phương án dạng A. B. C. D.
+        const om = !hasBankTag ? line.match(LETTER_OPT_LINE_REGEX) : null;
         if (om) {
           const isStar = om[1] === '*' || om[3] === '*';
           if (isStar) current.correctIndex = current.options.length;
@@ -3500,11 +3544,705 @@
         } else if (current.options.length === 0) {
           current.question += (current.question ? '\n' : '') + line;
         } else {
-          current.options[current.options.length - 1] += ' ' + line;
+          const lastIdx = current.options.length - 1;
+          current.options[lastIdx] = (current.options[lastIdx] ? current.options[lastIdx] + ' ' : '') + line;
         }
       }
       if (current && current.options.length >= 2) result.push(current);
       return normalizeQuestions(result);
+    }
+
+    // -------------------------------------------------------------------------
+    // TRÌNH ĐỌC FILE .DOCX CHUYÊN SÂU (XML + MÀU/HIGHLIGHT/IN ĐẬM + ẢNH + TOÁN)
+    // -------------------------------------------------------------------------
+    function parseHexColorFlags(hexVal) {
+      if (!hexVal) return 0;
+      const clean = String(hexVal).replace(/^#/, '').trim().toUpperCase();
+      if (!/^[0-9A-F]{6}$/.test(clean)) return 0;
+      const r = parseInt(clean.slice(0, 2), 16);
+      const g = parseInt(clean.slice(2, 4), 16);
+      const b = parseInt(clean.slice(4, 6), 16);
+      const maxC = Math.max(r, g, b);
+      const minC = Math.min(r, g, b);
+      // Bỏ qua màu đen hoặc xám tối mặc định
+      if (maxC < 65 && (maxC - minC) < 22) return 0;
+      if (r >= 140 && (r - g) >= 45 && (r - b) >= 45) {
+        return STYLE_RED | STYLE_COLOR;
+      }
+      return STYLE_COLOR;
+    }
+
+    function extractRunPropFlags(rPrNode, baseFlags = 0) {
+      let flags = baseFlags;
+      if (!rPrNode) return flags;
+      for (const child of Array.from(rPrNode.childNodes)) {
+        const ln = child.localName;
+        if (ln === 'b' || ln === 'bCs') {
+          const v = (child.getAttribute('w:val') || child.getAttribute('val') || '').toLowerCase();
+          if (v === '0' || v === 'false' || v === 'off') flags &= ~STYLE_BOLD;
+          else flags |= STYLE_BOLD;
+        } else if (ln === 'u') {
+          const v = (child.getAttribute('w:val') || child.getAttribute('val') || 'single').toLowerCase();
+          if (v === 'none') flags &= ~STYLE_UNDERLINE;
+          else flags |= STYLE_UNDERLINE;
+        } else if (ln === 'highlight') {
+          const v = (child.getAttribute('w:val') || child.getAttribute('val') || '').toLowerCase();
+          if (v && v !== 'none' && v !== 'white') flags |= STYLE_HIGHLIGHT;
+        } else if (ln === 'shd') {
+          const fill = (child.getAttribute('w:fill') || child.getAttribute('fill') || '').toUpperCase();
+          if (fill && fill !== 'AUTO' && fill !== 'NONE' && fill !== 'FFFFFF' && fill !== 'F2F2F2') {
+            flags |= STYLE_HIGHLIGHT;
+          }
+        } else if (ln === 'color') {
+          const val = (child.getAttribute('w:val') || child.getAttribute('val') || '').toLowerCase();
+          if (val === 'auto' || val === '000000') {
+            flags &= ~(STYLE_COLOR | STYLE_RED);
+          } else {
+            const cFlags = parseHexColorFlags(val);
+            if (cFlags) flags |= cFlags;
+          }
+        }
+      }
+      return flags;
+    }
+
+    function extractOmmlText(node) {
+      if (!node) return '';
+      const ln = node.localName;
+      if (ln === 't') return node.textContent || '';
+      if (ln === 'f') {
+        let num = '', den = '';
+        for (const ch of Array.from(node.childNodes)) {
+          if (ch.localName === 'num') num = extractOmmlText(ch);
+          else if (ch.localName === 'den') den = extractOmmlText(ch);
+        }
+        return num || den ? `(${num.trim()})/(${den.trim()})` : '';
+      }
+      if (ln === 'sSup') {
+        let base = '', sup = '';
+        for (const ch of Array.from(node.childNodes)) {
+          if (ch.localName === 'e') base = extractOmmlText(ch);
+          else if (ch.localName === 'sup') sup = extractOmmlText(ch);
+        }
+        return `${base}^(${sup})`;
+      }
+      if (ln === 'sSub') {
+        let base = '', sub = '';
+        for (const ch of Array.from(node.childNodes)) {
+          if (ch.localName === 'e') base = extractOmmlText(ch);
+          else if (ch.localName === 'sub') sub = extractOmmlText(ch);
+        }
+        return `${base}_${sub}`;
+      }
+      if (ln === 'rad') {
+        let deg = '', inner = '';
+        for (const ch of Array.from(node.childNodes)) {
+          if (ch.localName === 'deg') deg = extractOmmlText(ch);
+          else if (ch.localName === 'e') inner = extractOmmlText(ch);
+        }
+        return deg ? `${deg}√(${inner})` : `√(${inner})`;
+      }
+      let out = '';
+      for (const ch of Array.from(node.childNodes)) {
+        out += extractOmmlText(ch);
+      }
+      return out;
+    }
+
+    function getRelIdFromElement(el) {
+      if (!el) return null;
+      return (
+        el.getAttribute('r:embed') ||
+        el.getAttribute('r:id') ||
+        el.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed') ||
+        el.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') ||
+        el.getAttribute('embed') ||
+        el.getAttribute('id') ||
+        null
+      );
+    }
+
+    function createRichOptionTracker() {
+      return {
+        text: '',
+        image: null,
+        hasUnsupportedImg: false,
+        explicitStar: false,
+        markerFlags: 0,
+        contentChars: 0,
+        styledCounts: {
+          [STYLE_HIGHLIGHT]: 0,
+          [STYLE_RED]: 0,
+          [STYLE_COLOR]: 0,
+          [STYLE_UNDERLINE]: 0,
+          [STYLE_BOLD]: 0
+        }
+      };
+    }
+
+    function appendRichSliceToOption(opt, text, stylesArr, imagesArr) {
+      if (text) {
+        const leadingSpace = opt.text && !opt.text.endsWith(' ') && !text.startsWith(' ') ? ' ' : '';
+        opt.text += leadingSpace + text;
+        for (let i = 0; i < text.length; i++) {
+          if (!/\s/.test(text[i])) {
+            opt.contentChars++;
+            const f = stylesArr[i] || 0;
+            if (f & STYLE_HIGHLIGHT) opt.styledCounts[STYLE_HIGHLIGHT]++;
+            if (f & STYLE_RED) opt.styledCounts[STYLE_RED]++;
+            if (f & STYLE_COLOR) opt.styledCounts[STYLE_COLOR]++;
+            if (f & STYLE_UNDERLINE) opt.styledCounts[STYLE_UNDERLINE]++;
+            if (f & STYLE_BOLD) opt.styledCounts[STYLE_BOLD]++;
+          }
+        }
+      }
+      if (Array.isArray(imagesArr)) {
+        for (const img of imagesArr) {
+          if (img.flags) opt.markerFlags |= img.flags;
+          if (img.dataUrl && !opt.image) opt.image = img.dataUrl;
+          else if (img.isUnsupported) opt.hasUnsupportedImg = true;
+        }
+      }
+    }
+
+    function detectCorrectAnswerFromRichOptions(richOpts, explicitAnswerIdx) {
+      if (Number.isInteger(explicitAnswerIdx) && explicitAnswerIdx >= 0 && explicitAnswerIdx < richOpts.length) {
+        return { index: explicitAnswerIdx, method: 'explicit' };
+      }
+      const starIdx = richOpts.findIndex(o => o.explicitStar);
+      if (starIdx >= 0) return { index: starIdx, method: 'star' };
+
+      const tiers = [
+        { bit: STYLE_HIGHLIGHT, name: 'highlight' },
+        { bit: STYLE_RED, name: 'red' },
+        { bit: STYLE_COLOR, name: 'color' },
+        { bit: STYLE_UNDERLINE, name: 'underline' },
+        { bit: STYLE_BOLD, name: 'bold' }
+      ];
+
+      for (const tier of tiers) {
+        // Bước 1: So sánh định dạng trên nội dung phương án
+        const contentMatches = richOpts
+          .map((o, idx) => {
+            const count = o.styledCounts[tier.bit] || 0;
+            const ratio = o.contentChars > 0 ? count / o.contentChars : 0;
+            return { idx, count, ratio };
+          })
+          .filter(x => x.count > 0 && (tier.bit === STYLE_BOLD ? x.ratio >= 0.45 : x.ratio >= 0.25));
+
+        if (contentMatches.length >= 1 && contentMatches.length < richOpts.length) {
+          contentMatches.sort((a, b) => (b.ratio - a.ratio) || (b.count - a.count));
+          return { index: contentMatches[0].idx, method: tier.name };
+        }
+
+        // Bước 2: Nếu chỉ định dạng một vài ký tự (vd: 1 từ hoặc ký hiệu) và duy nhất 1 đáp án có
+        const anyContentMatches = richOpts
+          .map((o, idx) => ({ idx, count: o.styledCounts[tier.bit] || 0 }))
+          .filter(x => x.count > 0);
+        if (anyContentMatches.length === 1) {
+          return { index: anyContentMatches[0].idx, method: tier.name };
+        }
+
+        // Bước 3: Kiểm tra định dạng ngay trên thẻ [<$>] / A. hoặc trên run chứa ảnh công thức
+        const markerMatches = richOpts
+          .map((o, idx) => ({ idx, hit: !!(o.markerFlags & tier.bit) }))
+          .filter(x => x.hit);
+        if (markerMatches.length >= 1 && markerMatches.length < richOpts.length) {
+          return { index: markerMatches[0].idx, method: tier.name };
+        }
+      }
+
+      return { index: 0, method: null };
+    }
+
+    async function parseDocxRich(arrayBuf) {
+      if (typeof JSZip === 'undefined') {
+        if (typeof mammoth !== 'undefined') {
+          const res = await mammoth.extractRawText({ arrayBuffer: arrayBuf });
+          return { questions: parsePlainTextQuestions(res.value || ''), imgCount: 0, answeredCount: 0, unsupportedImgCount: 0, detectedMethods: {} };
+        }
+        throw new Error('Thư viện đọc .docx chưa sẵn sàng.');
+      }
+
+      const zip = await JSZip.loadAsync(arrayBuf);
+      const docFile = zip.file('word/document.xml');
+      if (!docFile) throw new Error('File .docx không hợp lệ (thiếu word/document.xml).');
+
+      const parser = new DOMParser();
+      const docXml = parser.parseFromString(await docFile.async('string'), 'application/xml');
+
+      // 1. Đọc bảng styles.xml (nếu có) để hỗ trợ kế thừa bold/color/underline từ Style
+      const styleMap = {};
+      const stylesFile = zip.file('word/styles.xml');
+      if (stylesFile) {
+        try {
+          const stylesXml = parser.parseFromString(await stylesFile.async('string'), 'application/xml');
+          const styleNodes = Array.from(stylesXml.getElementsByTagName('*')).filter(n => n.localName === 'style');
+          styleNodes.forEach(sn => {
+            const sid = sn.getAttribute('w:styleId') || sn.getAttribute('styleId');
+            if (!sid) return;
+            const rPr = Array.from(sn.childNodes).find(c => c.localName === 'rPr');
+            if (rPr) styleMap[sid] = extractRunPropFlags(rPr, 0);
+          });
+        } catch (e) {}
+      }
+
+      // 2. Giải nén toàn bộ hình ảnh nhúng từ word/_rels/document.xml.rels
+      const mediaRelMap = {};
+      const extToMime = {
+        png: 'image/png',
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        gif: 'image/gif',
+        webp: 'image/webp',
+        bmp: 'image/bmp',
+        svg: 'image/svg+xml'
+      };
+      const relsFile = zip.file('word/_rels/document.xml.rels');
+      if (relsFile) {
+        const relsXml = parser.parseFromString(await relsFile.async('string'), 'application/xml');
+        const relNodes = Array.from(relsXml.getElementsByTagName('*')).filter(n => n.localName === 'Relationship');
+        for (const rn of relNodes) {
+          const id = rn.getAttribute('Id');
+          const target = rn.getAttribute('Target') || '';
+          const type = rn.getAttribute('Type') || '';
+          if (!id || !target || (!type.includes('/image') && !target.includes('media/'))) continue;
+          let normPath = target.replace(/^\/+/, '');
+          if (normPath.startsWith('../')) normPath = normPath.replace(/^\.\.\//, '');
+          if (!normPath.startsWith('word/')) normPath = 'word/' + normPath;
+          const imgEntry = zip.file(normPath);
+          if (!imgEntry) continue;
+          const ext = (normPath.split('.').pop() || '').toLowerCase();
+          if (extToMime[ext]) {
+            const b64 = await imgEntry.async('base64');
+            mediaRelMap[id] = { dataUrl: `data:${extToMime[ext]};base64,${b64}`, isUnsupported: false, ext };
+          } else {
+            // Định dạng WMF/EMF (thường gặp từ MathType cũ) không thể render trực tiếp bằng <img>
+            mediaRelMap[id] = { dataUrl: null, isUnsupported: true, ext };
+          }
+        }
+      }
+
+      // 3. Duyệt toàn bộ đoạn văn bản (<w:p>) theo đúng thứ tự trong tài liệu
+      const body = Array.from(docXml.getElementsByTagName('*')).find(n => n.localName === 'body');
+      if (!body) return { questions: [], imgCount: 0, answeredCount: 0, unsupportedImgCount: 0, detectedMethods: {} };
+
+      const paragraphs = [];
+      function collectParagraphsFromContainer(container) {
+        for (const child of Array.from(container.childNodes)) {
+          const ln = child.localName;
+          if (ln === 'p') {
+            paragraphs.push(extractParagraphRichData(child));
+          } else if (ln === 'tbl' || ln === 'tr' || ln === 'tc' || ln === 'sdt' || ln === 'sdtContent') {
+            collectParagraphsFromContainer(child);
+          }
+        }
+      }
+
+      function extractParagraphRichData(pNode) {
+        let fullText = '';
+        const charStyles = [];
+        const images = [];
+        let paraBaseFlags = 0;
+
+        const pPr = Array.from(pNode.childNodes).find(c => c.localName === 'pPr');
+        if (pPr) {
+          const pStyle = Array.from(pPr.childNodes).find(c => c.localName === 'pStyle');
+          if (pStyle) {
+            const sid = pStyle.getAttribute('w:val') || pStyle.getAttribute('val');
+            if (sid && styleMap[sid]) paraBaseFlags |= styleMap[sid];
+          }
+          const pRPr = Array.from(pPr.childNodes).find(c => c.localName === 'rPr');
+          if (pRPr) paraBaseFlags = extractRunPropFlags(pRPr, paraBaseFlags);
+        }
+
+        function pushText(str, flags) {
+          if (!str) return;
+          fullText += str;
+          for (let i = 0; i < str.length; i++) charStyles.push(flags);
+        }
+
+        function findImagesInsideNode(node, runFlags) {
+          const found = [];
+          function walk(el) {
+            const ln = el.localName;
+            if (ln === 'AlternateContent') {
+              const choice = Array.from(el.childNodes).find(c => c.localName === 'Choice');
+              const fallback = Array.from(el.childNodes).find(c => c.localName === 'Fallback');
+              const before = found.length;
+              if (choice) walk(choice);
+              if (found.length === before && fallback) walk(fallback);
+              return;
+            }
+            if (ln === 'blip' || ln === 'imagedata') {
+              const rid = getRelIdFromElement(el);
+              if (rid && mediaRelMap[rid]) {
+                found.push({ pos: fullText.length, ...mediaRelMap[rid], flags: runFlags });
+              }
+              return;
+            }
+            for (const ch of Array.from(el.childNodes)) walk(ch);
+          }
+          walk(node);
+          return found;
+        }
+
+        function walkNode(node, inheritedFlags) {
+          const ln = node.localName;
+          if (!ln || ln === 'pPr' || ln === 'del' || ln === 'proofErr' || ln === 'bookmarkStart' || ln === 'bookmarkEnd') return;
+
+          if (ln === 'AlternateContent') {
+            const choice = Array.from(node.childNodes).find(c => c.localName === 'Choice');
+            const fallback = Array.from(node.childNodes).find(c => c.localName === 'Fallback');
+            const lenBefore = fullText.length;
+            const imgBefore = images.length;
+            if (choice) walkNode(choice, inheritedFlags);
+            if (fullText.length === lenBefore && images.length === imgBefore && fallback) {
+              walkNode(fallback, inheritedFlags);
+            }
+            return;
+          }
+
+          if (ln === 'oMath' || ln === 'oMathPara') {
+            const mathTxt = extractOmmlText(node);
+            if (mathTxt) pushText(mathTxt, inheritedFlags);
+            return;
+          }
+
+          if (ln === 'r') {
+            let runFlags = inheritedFlags;
+            const rPr = Array.from(node.childNodes).find(c => c.localName === 'rPr');
+            if (rPr) {
+              const rStyle = Array.from(rPr.childNodes).find(c => c.localName === 'rStyle');
+              if (rStyle) {
+                const sid = rStyle.getAttribute('w:val') || rStyle.getAttribute('val');
+                if (sid && styleMap[sid]) runFlags |= styleMap[sid];
+              }
+              runFlags = extractRunPropFlags(rPr, runFlags);
+            }
+
+            for (const ch of Array.from(node.childNodes)) {
+              const cln = ch.localName;
+              if (cln === 't' || cln === 'delText') {
+                pushText(ch.textContent || '', runFlags);
+              } else if (cln === 'tab') {
+                pushText(' ', runFlags);
+              } else if (cln === 'br' || cln === 'cr') {
+                pushText('\n', 0);
+              } else if (cln === 'drawing' || cln === 'pict' || cln === 'object') {
+                const imgs = findImagesInsideNode(ch, runFlags);
+                imgs.forEach(im => images.push(im));
+              } else if (cln === 'AlternateContent') {
+                walkNode(ch, runFlags);
+              }
+            }
+            return;
+          }
+
+          for (const ch of Array.from(node.childNodes)) {
+            walkNode(ch, inheritedFlags);
+          }
+        }
+
+        walkNode(pNode, paraBaseFlags);
+        return { fullText, charStyles, images };
+      }
+
+      collectParagraphsFromContainer(body);
+
+      // 4. Tách các dòng có soft-break (\n) trong từng đoạn thành danh sách dòng giàu định dạng
+      const richLines = [];
+      for (const p of paragraphs) {
+        if (!p.fullText && p.images.length === 0) continue;
+        const parts = p.fullText.split('\n');
+        let offset = 0;
+        for (let idx = 0; idx < parts.length; idx++) {
+          const part = parts[idx];
+          const start = offset;
+          const end = offset + part.length;
+          const lineImgs = p.images
+            .filter(im => im.pos >= start && (idx === parts.length - 1 ? im.pos <= end : im.pos <= end && im.pos >= start))
+            .map(im => ({ ...im, pos: im.pos - start }));
+          // Chỉ bỏ qua dòng trống hoàn toàn không có ảnh
+          if (part.trim() || lineImgs.length > 0) {
+            richLines.push({
+              text: part,
+              styles: p.charStyles.slice(start, end),
+              images: lineImgs
+            });
+          }
+          offset = end + 1;
+        }
+      }
+
+      const hasExplicitCau = richLines.some(l => Q_HEADER_REGEX.test(l.text.trim()));
+      const hasBankTag = richLines.some(l => /\[\s*<\s*\$\s*>\s*\]/.test(l.text));
+
+      // 5. Phân tách thành danh sách câu hỏi + phương án + ảnh + đáp án đúng
+      const rawQuestions = [];
+      let current = null;
+      let pendingLeadingImages = [];
+      let unsupportedImgCount = 0;
+      let answeredCount = 0;
+      const detectedMethods = {};
+      const letters = 'ABCDEFGH';
+
+      function finalizeCurrentQuestion() {
+        if (!current || current.richOptions.length < 2) return;
+        const detected = detectCorrectAnswerFromRichOptions(current.richOptions, current.explicitAnswerIdx);
+        if (detected.method) {
+          answeredCount++;
+          detectedMethods[detected.method] = (detectedMethods[detected.method] || 0) + 1;
+        }
+
+        const options = [];
+        const optionImages = [];
+        let hasUnsupInOpts = false;
+        current.richOptions.forEach(ro => {
+          const cleanTxt = ro.text.trim();
+          if (ro.hasUnsupportedImg) hasUnsupInOpts = true;
+          options.push(cleanTxt || (ro.hasUnsupportedImg && !ro.image ? '[Công thức ảnh Word cũ - cần bổ sung]' : ''));
+          optionImages.push(ro.image || null);
+        });
+
+        const hasOptImg = optionImages.some(Boolean);
+        rawQuestions.push({
+          id: rawQuestions.length + 1,
+          number: current.number,
+          question: current.question.trim(),
+          options,
+          optionImages: hasOptImg ? optionImages : [],
+          correctIndex: detected.index,
+          image: current.image || null,
+          hasImagePlaceholder: (!current.image && (current.hasUnsupportedImg || hasUnsupInOpts || detectImagePlaceholder(current.question, current.number, false))),
+          note: '',
+          reviewStatus: 'pending'
+        });
+      }
+
+      function sliceRichLine(lineObj, start, end) {
+        const subText = lineObj.text.slice(start, end);
+        const subStyles = lineObj.styles.slice(start, end);
+        const subImgs = lineObj.images.filter(im => im.pos >= start && im.pos <= end);
+        return { text: subText, styles: subStyles, images: subImgs };
+      }
+
+      function processOptionSegments(lineObj, startOffset) {
+        const tail = lineObj.text.slice(startOffset);
+        // Trường hợp 1: Dòng chứa thẻ [<$>]
+        const bankMatches = [];
+        const bRe = /(\*?)\s*\[\s*<\s*\$\s*>\s*\]\s*(\*?)/g;
+        let bm;
+        while ((bm = bRe.exec(tail)) !== null) {
+          bankMatches.push({
+            start: startOffset + bm.index,
+            end: startOffset + bm.index + bm[0].length,
+            isStar: bm[1] === '*' || bm[2] === '*'
+          });
+        }
+
+        if (bankMatches.length > 0) {
+          // Nội dung trước thẻ [<$>] đầu tiên (nếu có) thuộc về đề câu hỏi hoặc phương án trước
+          if (bankMatches[0].start > startOffset) {
+            const pre = sliceRichLine(lineObj, startOffset, bankMatches[0].start);
+            if (current.richOptions.length === 0) {
+              if (pre.text.trim()) current.question += (current.question ? '\n' : '') + pre.text.trim();
+              pre.images.forEach(im => {
+                if (im.dataUrl && !current.image) current.image = im.dataUrl;
+                else if (im.isUnsupported) { current.hasUnsupportedImg = true; unsupportedImgCount++; }
+              });
+            } else {
+              appendRichSliceToOption(current.richOptions[current.richOptions.length - 1], pre.text.trim(), pre.styles, pre.images);
+              pre.images.forEach(im => { if (im.isUnsupported) unsupportedImgCount++; });
+            }
+          }
+
+          for (let i = 0; i < bankMatches.length; i++) {
+            const m = bankMatches[i];
+            const nextStart = i + 1 < bankMatches.length ? bankMatches[i + 1].start : lineObj.text.length;
+            const opt = createRichOptionTracker();
+            opt.explicitStar = m.isStar;
+            for (let k = m.start; k < m.end; k++) {
+              opt.markerFlags |= (lineObj.styles[k] || 0);
+            }
+            const content = sliceRichLine(lineObj, m.end, nextStart);
+            // Bỏ khoảng trắng đầu nhưng giữ đúng chỉ số styles
+            let trimStart = 0;
+            while (trimStart < content.text.length && /\s/.test(content.text[trimStart])) trimStart++;
+            const trimmedTxt = content.text.slice(trimStart).trimEnd();
+            const trimmedStyles = content.styles.slice(trimStart, trimStart + trimmedTxt.length);
+            content.images.forEach(im => { if (im.isUnsupported) unsupportedImgCount++; });
+            appendRichSliceToOption(opt, trimmedTxt, trimmedStyles, content.images);
+            current.richOptions.push(opt);
+          }
+          return true;
+        }
+
+        // Trường hợp 2: Định dạng A. B. C. D. (khi tài liệu không dùng [<$>])
+        if (!hasBankTag) {
+          const letterMatches = [];
+          const lRe = /(?:^|\s)(\*?)\s*([A-H])\s*(\*?)\s*[\.\)\:]\s+/g;
+          let lm;
+          while ((lm = lRe.exec(tail)) !== null) {
+            const leadWs = lm[0].match(/^\s*/)[0].length;
+            letterMatches.push({
+              start: startOffset + lm.index + leadWs,
+              end: startOffset + lm.index + lm[0].length,
+              isStar: lm[1] === '*' || lm[3] === '*'
+            });
+          }
+
+          if (letterMatches.length > 0 && (letterMatches[0].start === startOffset || letterMatches.length >= 2)) {
+            if (letterMatches[0].start > startOffset) {
+              const pre = sliceRichLine(lineObj, startOffset, letterMatches[0].start);
+              if (current.richOptions.length === 0) {
+                if (pre.text.trim()) current.question += (current.question ? '\n' : '') + pre.text.trim();
+                pre.images.forEach(im => {
+                  if (im.dataUrl && !current.image) current.image = im.dataUrl;
+                  else if (im.isUnsupported) { current.hasUnsupportedImg = true; unsupportedImgCount++; }
+                });
+              } else {
+                appendRichSliceToOption(current.richOptions[current.richOptions.length - 1], pre.text.trim(), pre.styles, pre.images);
+              }
+            }
+
+            for (let i = 0; i < letterMatches.length; i++) {
+              const m = letterMatches[i];
+              const nextStart = i + 1 < letterMatches.length ? letterMatches[i + 1].start : lineObj.text.length;
+              const opt = createRichOptionTracker();
+              opt.explicitStar = m.isStar;
+              for (let k = m.start; k < m.end; k++) {
+                opt.markerFlags |= (lineObj.styles[k] || 0);
+              }
+              const content = sliceRichLine(lineObj, m.end, nextStart);
+              const trimmedTxt = content.text.trim();
+              const lead = content.text.length - content.text.trimStart().length;
+              const trimmedStyles = content.styles.slice(lead, lead + trimmedTxt.length);
+              content.images.forEach(im => { if (im.isUnsupported) unsupportedImgCount++; });
+              appendRichSliceToOption(opt, trimmedTxt, trimmedStyles, content.images);
+              current.richOptions.push(opt);
+            }
+            return true;
+          }
+        }
+
+        return false;
+      }
+
+      for (const lineObj of richLines) {
+        const trimmed = lineObj.text.trim();
+        const leadSpaces = lineObj.text.length - lineObj.text.trimStart().length;
+
+        // Bỏ qua dòng chỉ chứa số trang hoặc tiêu đề chương (không có ảnh và không có [<$>])
+        if (lineObj.images.length === 0 && !/\[\s*<\s*\$\s*>\s*\]/.test(trimmed)) {
+          if (PAGE_NUM_REGEX.test(trimmed)) continue;
+          if (CHAPTER_LINE_REGEX.test(trimmed)) continue;
+        }
+
+        // Kiểm tra tiêu đề câu hỏi mới
+        let qm = trimmed.match(Q_HEADER_REGEX);
+        if (!qm && !hasExplicitCau && !LETTER_OPT_LINE_REGEX.test(trimmed)) {
+          qm = trimmed.match(Q_NUM_ONLY_REGEX);
+        }
+
+        if (qm && !LETTER_OPT_LINE_REGEX.test(trimmed)) {
+          finalizeCurrentQuestion();
+          current = {
+            number: parseInt(qm[1], 10) || (rawQuestions.length + 1),
+            question: '',
+            richOptions: [],
+            explicitAnswerIdx: null,
+            image: null,
+            hasUnsupportedImg: false
+          };
+
+          // Gắn ảnh đứng ngay trước tiêu đề câu hỏi (nếu là ảnh float bị đẩy lên trước)
+          if (pendingLeadingImages.length > 0) {
+            pendingLeadingImages.forEach(im => {
+              if (im.dataUrl && !current.image) current.image = im.dataUrl;
+              else if (im.isUnsupported) { current.hasUnsupportedImg = true; unsupportedImgCount++; }
+            });
+            pendingLeadingImages = [];
+          }
+
+          // Tìm vị trí bắt đầu phần nội dung sau "Câu N [tag]:"
+          const afterHeaderOffset = lineObj.text.length - (qm[2] ? qm[2].length : 0);
+          // Nếu có ảnh nằm ngay trong phần đầu dòng trước nội dung
+          lineObj.images
+            .filter(im => im.pos < afterHeaderOffset)
+            .forEach(im => {
+              if (im.dataUrl && !current.image) current.image = im.dataUrl;
+              else if (im.isUnsupported) { current.hasUnsupportedImg = true; unsupportedImgCount++; }
+            });
+
+          const handledInline = processOptionSegments(lineObj, afterHeaderOffset);
+          if (!handledInline) {
+            const rest = sliceRichLine(lineObj, afterHeaderOffset, lineObj.text.length);
+            current.question = rest.text.trim();
+            rest.images.forEach(im => {
+              if (im.dataUrl && !current.image) current.image = im.dataUrl;
+              else if (im.isUnsupported) { current.hasUnsupportedImg = true; unsupportedImgCount++; }
+            });
+          }
+          continue;
+        }
+
+        if (!current) {
+          // Lưu lại ảnh xuất hiện ngay trước câu hỏi đầu tiên (nếu có)
+          if (lineObj.images.length > 0 && !trimmed) {
+            pendingLeadingImages.push(...lineObj.images);
+          }
+          continue;
+        }
+
+        // Kiểm tra dòng ghi tường minh "Đáp án: X"
+        const am = trimmed.match(ANS_LINE_REGEX);
+        if (am) {
+          const idx = letters.indexOf(am[1].toUpperCase());
+          if (idx >= 0) current.explicitAnswerIdx = idx;
+          continue;
+        }
+
+        // Thử tách các phương án [<$>] hoặc A. B. C. D.
+        const handledOpts = processOptionSegments(lineObj, leadSpaces);
+        if (handledOpts) continue;
+
+        // Dòng nối tiếp (thuộc đề câu hỏi hoặc phương án cuối)
+        if (current.richOptions.length === 0) {
+          if (trimmed) current.question += (current.question ? '\n' : '') + trimmed;
+          lineObj.images.forEach(im => {
+            if (im.dataUrl && !current.image) current.image = im.dataUrl;
+            else if (im.isUnsupported) { current.hasUnsupportedImg = true; unsupportedImgCount++; }
+          });
+        } else {
+          const lastOpt = current.richOptions[current.richOptions.length - 1];
+          // Nếu dòng chỉ có ảnh và câu trước đã đủ >= 4 đáp án đều có chữ, nhiều khả năng là ảnh sơ đồ của câu kế tiếp
+          if (!trimmed && lineObj.images.length > 0 && current.richOptions.length >= 4 && lastOpt.text.trim().length > 0) {
+            pendingLeadingImages.push(...lineObj.images);
+          } else {
+            const subStyles = lineObj.styles.slice(leadSpaces, leadSpaces + trimmed.length);
+            lineObj.images.forEach(im => { if (im.isUnsupported) unsupportedImgCount++; });
+            appendRichSliceToOption(lastOpt, trimmed, subStyles, lineObj.images);
+          }
+        }
+      }
+
+      finalizeCurrentQuestion();
+      const normalized = normalizeQuestions(rawQuestions);
+      const totalImgCount = normalized.reduce((acc, q) => {
+        const qImg = q.image ? 1 : 0;
+        const oImgs = Array.isArray(q.optionImages) ? q.optionImages.filter(Boolean).length : 0;
+        return acc + qImg + oImgs;
+      }, 0);
+
+      return {
+        questions: normalized,
+        imgCount: totalImgCount,
+        answeredCount,
+        unsupportedImgCount,
+        detectedMethods,
+        formatType: hasBankTag ? 'Ngân hàng đề [<$>]' : 'Trắc nghiệm A/B/C/D'
+      };
     }
 
     async function parseUploadedQuestionFile(file) {
@@ -3515,20 +4253,19 @@
         if (Array.isArray(data)) qs = data;
         else if (Array.isArray(data.questions)) qs = data.questions;
         else if (Array.isArray(data.decks) && data.decks[0] && Array.isArray(data.decks[0].questions)) qs = data.decks[0].questions;
-        return { questions: normalizeQuestions(qs), imgCount: qs.filter(q => q.image).length };
+        const norm = normalizeQuestions(qs);
+        const imgCount = norm.reduce((acc, q) => acc + (q.image ? 1 : 0) + (Array.isArray(q.optionImages) ? q.optionImages.filter(Boolean).length : 0), 0);
+        return { questions: norm, imgCount, answeredCount: norm.length, unsupportedImgCount: 0, formatType: 'JSON' };
       }
 
       if (ext === 'txt') {
         const qs = parsePlainTextQuestions(await file.text());
-        return { questions: qs, imgCount: 0 };
+        return { questions: qs, imgCount: 0, answeredCount: 0, unsupportedImgCount: 0, formatType: 'Văn bản (.txt)' };
       }
 
       if (ext === 'docx') {
-        if (typeof mammoth === 'undefined') throw new Error('Thư viện đọc .docx chưa sẵn sàng.');
         const arrayBuf = await file.arrayBuffer();
-        const res = await mammoth.extractRawText({ arrayBuffer: arrayBuf });
-        const qs = parsePlainTextQuestions(res.value || '');
-        return { questions: qs, imgCount: qs.filter(q => q.image).length };
+        return await parseDocxRich(arrayBuf);
       }
 
       if (ext === 'pdf') {
@@ -3542,7 +4279,7 @@
           fullText += content.items.map(it => it.str).join(' ') + '\n';
         }
         const qs = parsePlainTextQuestions(fullText);
-        return { questions: qs, imgCount: 0 };
+        return { questions: qs, imgCount: 0, answeredCount: 0, unsupportedImgCount: 0, formatType: 'PDF' };
       }
 
       throw new Error('Định dạng file chưa được hỗ trợ.');
@@ -3566,12 +4303,64 @@
         document.getElementById('importQCount').textContent = parsed.questions.length;
         document.getElementById('importImgCount').textContent = parsed.imgCount || 0;
         document.getElementById('importNewDeckName').value = file.name.replace(/\.[^.]+$/, '');
+
+        // Hiển thị thông tin chi tiết về định dạng, đáp án tự nhận diện và ảnh công thức cũ (nếu có)
+        const noticeEl = document.getElementById('importExtraNotice');
+        if (noticeEl) {
+          const lines = [];
+          if (parsed.formatType) {
+            lines.push(`<div><i class="fa-solid fa-wand-magic-sparkles text-indigo-500 mr-1"></i>Định dạng nhận diện: <strong>${escapeHtml(parsed.formatType)}</strong></div>`);
+          }
+          if (file.name.toLowerCase().endsWith('.docx')) {
+            if (parsed.answeredCount > 0) {
+              const methodLabels = {
+                explicit: 'ghi rõ Đáp án',
+                star: 'dấu *',
+                highlight: 'highlight/tô nền',
+                red: 'chữ màu đỏ',
+                color: 'chữ màu khác',
+                underline: 'gạch chân',
+                bold: 'in đậm'
+              };
+              const used = Object.keys(parsed.detectedMethods || {}).map(k => methodLabels[k] || k).join(', ');
+              lines.push(`<div class="text-emerald-700 dark:text-emerald-300"><i class="fa-solid fa-circle-check mr-1"></i>Đã tự nhận diện đáp án cho <strong>${parsed.answeredCount}/${parsed.questions.length}</strong> câu${used ? ` (${used})` : ''}.</div>`);
+            } else {
+              lines.push(`<div class="text-amber-700 dark:text-amber-300"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Chưa phát hiện dấu hiệu đáp án (màu đỏ, highlight, gạch chân, in đậm hoặc *) — tạm mặc định đáp án A, bạn có thể rà soát lại ở tab Quản lý.</div>`);
+            }
+            if (parsed.unsupportedImgCount > 0) {
+              lines.push(`<div class="text-amber-700 dark:text-amber-300"><i class="fa-regular fa-image mr-1"></i>Có ${parsed.unsupportedImgCount} ảnh công thức định dạng Word cũ (.wmf/.emf) mà trình duyệt không hiển thị trực tiếp; các câu đó đã được gắn nhãn <strong>Cần ảnh</strong> để bạn dán bổ sung bằng Ctrl+V.</div>`);
+            }
+          }
+          if (lines.length > 0) {
+            noticeEl.className = 'p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-indigo-200/80 dark:border-indigo-800 text-[11px] space-y-1';
+            noticeEl.innerHTML = lines.join('');
+          } else {
+            noticeEl.className = 'hidden';
+            noticeEl.innerHTML = '';
+          }
+        }
+
         document.getElementById('importPreviewBox').classList.remove('hidden');
         toggleImportNewDeckFields();
       } catch (err) {
         showToast('Lỗi đọc file: ' + err.message, 'error');
       } finally {
         e.target.value = '';
+      }
+    }
+
+    function toggleImportNewDeckFields() {
+      const mode = document.querySelector('input[name="importMode"]:checked')?.value || 'newDeck';
+      document.getElementById('importNewDeckFields').classList.toggle('hidden', mode !== 'newDeck');
+    }
+
+    function cancelImportPreview() {
+      pendingImportData = null;
+      document.getElementById('importPreviewBox').classList.add('hidden');
+      const noticeEl = document.getElementById('importExtraNotice');
+      if (noticeEl) {
+        noticeEl.className = 'hidden';
+        noticeEl.innerHTML = '';
       }
     }
 
