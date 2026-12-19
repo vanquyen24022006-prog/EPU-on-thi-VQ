@@ -14,6 +14,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <!-- PDF.js CDN for .pdf parsing -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- LZ-String CDN for compact share links & share codes -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.5.0/lz-string.min.js"></script>
   <!-- Inter Font -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -99,6 +101,9 @@
           <button onclick="switchTab('editor')" data-tab="editor" class="nav-tab px-3.5 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-1.5">
             <i class="fa-solid fa-pen-to-square"></i> Quản lý
           </button>
+          <button onclick="switchTab('share')" data-tab="share" class="nav-tab px-3.5 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-1.5">
+            <i class="fa-solid fa-share-nodes"></i> Chia sẻ
+          </button>
           <button onclick="switchTab('settings')" data-tab="settings" class="nav-tab px-3.5 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-1.5">
             <i class="fa-solid fa-gear"></i> Cài đặt
           </button>
@@ -129,6 +134,9 @@
         <button onclick="switchTab('editor')" data-tab="editor" class="nav-tab flex-1 px-2 py-2 rounded-lg text-xs font-semibold transition-all flex flex-col items-center gap-1 whitespace-nowrap">
           <i class="fa-solid fa-pen-to-square text-sm"></i> Quản lý
         </button>
+        <button onclick="switchTab('share')" data-tab="share" class="nav-tab flex-1 px-2 py-2 rounded-lg text-xs font-semibold transition-all flex flex-col items-center gap-1 whitespace-nowrap">
+          <i class="fa-solid fa-share-nodes text-sm"></i> Chia sẻ
+        </button>
         <button onclick="switchTab('settings')" data-tab="settings" class="nav-tab flex-1 px-2 py-2 rounded-lg text-xs font-semibold transition-all flex flex-col items-center gap-1 whitespace-nowrap">
           <i class="fa-solid fa-gear text-sm"></i> Cài đặt
         </button>
@@ -138,6 +146,30 @@
 
   <!-- ==================== MAIN CONTENT ==================== -->
   <main class="max-w-7xl mx-auto px-3 sm:px-6 py-5">
+
+    <!-- Shared Deck Active Banner (Hiển thị khi đang làm bộ đề được chia sẻ) -->
+    <div id="sharedDeckBanner" class="hidden mb-4 px-4 py-3 rounded-2xl bg-gradient-to-r from-indigo-50 via-violet-50 to-sky-50 dark:from-indigo-950/50 dark:via-violet-950/40 dark:to-sky-950/40 border border-indigo-200 dark:border-indigo-800/80 shadow-sm flex flex-wrap items-center justify-between gap-3 animate-fade-in">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+          <i class="fa-solid fa-user-check"></i>
+        </div>
+        <div class="min-w-0 text-xs sm:text-sm">
+          <div class="font-bold text-slate-900 dark:text-white flex flex-wrap items-center gap-1.5">
+            <span id="sharedBannerSource">Đề được chia sẻ</span>
+            <span id="sharedBannerReadOnly" class="hidden px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 text-[10px] font-bold">Chỉ làm bài</span>
+          </div>
+          <div id="sharedBannerMeta" class="text-xs text-slate-600 dark:text-slate-300 truncate"></div>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span id="sharedBannerSaveStatus" class="px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-semibold flex items-center gap-1">
+          <i class="fa-solid fa-cloud-check fa-circle-check"></i> Tự động lưu tiến trình
+        </span>
+        <button type="button" onclick="copyLearnerProgressReport()" class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-semibold flex items-center gap-1.5 transition-colors">
+          <i class="fa-regular fa-clipboard"></i> Sao chép kết quả
+        </button>
+      </div>
+    </div>
 
     <!-- ==================== TAB 0: LIBRARY (MULTI-EXAM WORKSPACE) ==================== -->
     <section id="tab-library" class="tab-panel hidden animate-fade-in">
@@ -297,104 +329,112 @@
     <!-- ==================== TAB 2: EXAM MODE ==================== -->
     <section id="tab-exam" class="tab-panel hidden animate-fade-in">
       <!-- Exam Setup Screen -->
-      <div id="examSetupScreen" class="max-w-2xl mx-auto bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-sm">
-        <div class="text-center mb-6">
-          <div class="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto mb-3 text-2xl">
-            <i class="fa-solid fa-file-signature"></i>
-          </div>
-          <h2 class="text-2xl font-bold text-slate-900 dark:text-white">Thiết lập bài thi thử</h2>
-          <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Mô phỏng phòng thi thật với đồng hồ đếm ngược và chấm điểm hệ 10</p>
-        </div>
-
-        <div class="space-y-5">
-          <div>
-            <label class="block text-sm font-semibold mb-2">Số lượng câu hỏi</label>
-            <div class="grid grid-cols-5 gap-2">
-              <button type="button" onclick="setExamCount(20)" class="exam-count-preset py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:border-indigo-500">20</button>
-              <button type="button" onclick="setExamCount(30)" class="exam-count-preset py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:border-indigo-500">30</button>
-              <button type="button" onclick="setExamCount(40)" class="exam-count-preset py-2 rounded-xl border border-indigo-500 bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 text-sm font-semibold">40</button>
-              <button type="button" onclick="setExamCount(50)" class="exam-count-preset py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:border-indigo-500">50</button>
-              <input id="examCountInput" type="number" min="1" max="218" value="40" class="py-2 px-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-center text-sm font-bold" />
+      <div id="examSetupScreen" class="max-w-2xl mx-auto space-y-5">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-5">
+          <div class="text-center">
+            <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center mx-auto mb-3 text-2xl shadow-md">
+              <i class="fa-solid fa-stopwatch"></i>
             </div>
+            <h2 class="text-xl font-extrabold text-slate-900 dark:text-white">Thiết lập bài thi thử</h2>
+            <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">Tạo đề thi ngẫu nhiên có tính giờ và chấm điểm tự động thang 10.</p>
           </div>
 
+          <!-- Number of Questions -->
           <div>
-            <label class="block text-sm font-semibold mb-2">Thời gian làm bài (phút)</label>
-            <div class="grid grid-cols-4 gap-2">
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-2">Số lượng câu hỏi</label>
+            <div class="grid grid-cols-4 gap-2 mb-2.5">
+              <button type="button" onclick="setExamCount(20)" class="exam-count-preset py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:border-indigo-500">20 câu</button>
+              <button type="button" onclick="setExamCount(40)" class="exam-count-preset py-2 rounded-xl border border-indigo-500 bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 text-sm font-semibold">40 câu</button>
+              <button type="button" onclick="setExamCount(60)" class="exam-count-preset py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:border-indigo-500">60 câu</button>
+              <button type="button" onclick="setExamCount(100)" class="exam-count-preset py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:border-indigo-500">100 câu</button>
+            </div>
+            <input id="examCountInput" type="number" min="1" max="218" value="40" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+
+          <!-- Time Limit -->
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-500 mb-2">Thời gian làm bài (phút)</label>
+            <div class="grid grid-cols-4 gap-2 mb-2.5">
               <button type="button" onclick="setExamTime(30)" class="exam-time-preset py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:border-indigo-500">30 phút</button>
               <button type="button" onclick="setExamTime(45)" class="exam-time-preset py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:border-indigo-500">45 phút</button>
               <button type="button" onclick="setExamTime(60)" class="exam-time-preset py-2 rounded-xl border border-indigo-500 bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 text-sm font-semibold">60 phút</button>
               <button type="button" onclick="setExamTime(90)" class="exam-time-preset py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold hover:border-indigo-500">90 phút</button>
             </div>
-            <input id="examTimeInput" type="hidden" value="60" />
+            <input id="examTimeInput" type="number" min="1" max="300" value="60" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
           </div>
 
-          <div class="flex flex-wrap gap-4 pt-1">
+          <!-- Shuffle Toggles -->
+          <div class="flex flex-wrap gap-4 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-sm">
             <label class="flex items-center gap-2 cursor-pointer">
-              <input id="examShuffleQ" type="checkbox" checked class="w-4 h-4 rounded text-indigo-600" />
-              <span class="text-sm font-medium">Xáo trộn thứ tự câu hỏi</span>
+              <input id="examShuffleQ" type="checkbox" checked class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500" />
+              <span class="font-medium">Trộn thứ tự câu hỏi</span>
             </label>
             <label class="flex items-center gap-2 cursor-pointer">
-              <input id="examShuffleOpt" type="checkbox" checked class="w-4 h-4 rounded text-indigo-600" />
-              <span class="text-sm font-medium">Xáo trộn thứ tự đáp án</span>
+              <input id="examShuffleOpt" type="checkbox" checked class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500" />
+              <span class="font-medium">Trộn thứ tự đáp án</span>
             </label>
           </div>
 
-          <button onclick="startExam()" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-bold text-base shadow-md transition-all flex items-center justify-center gap-2">
-            <i class="fa-solid fa-play"></i> Bắt đầu làm bài
+          <button type="button" onclick="startExam()" class="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-bold text-base shadow-md flex items-center justify-center gap-2 transition-all">
+            <i class="fa-solid fa-play"></i> Bắt đầu làm bài thi
           </button>
         </div>
 
-        <!-- Per-Deck Exam History -->
-        <div id="examHistorySection" class="mt-7 pt-6 border-t border-slate-200 dark:border-slate-800 hidden">
+        <!-- Exam History -->
+        <div id="examHistorySection" class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
           <h3 class="font-bold text-sm text-slate-900 dark:text-white mb-3 flex items-center gap-2">
-            <i class="fa-solid fa-clock-rotate-left text-indigo-500"></i> Lịch sử thi thử của bộ đề này
+            <i class="fa-solid fa-clock-rotate-left text-indigo-500"></i> Lịch sử thi thử gần đây
           </h3>
-          <div id="examHistoryList" class="space-y-2 max-h-52 overflow-y-auto pr-1"></div>
+          <div id="examHistoryList" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
         </div>
       </div>
 
-      <!-- Active Exam Screen -->
-      <div id="examActiveScreen" class="hidden">
-        <!-- Exam Top Bar -->
-        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 mb-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-3">
-            <div class="px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 font-mono font-bold text-lg flex items-center gap-2">
-              <i class="fa-regular fa-clock"></i>
-              <span id="examTimerDisplay">60:00</span>
+      <!-- Exam Active Screen -->
+      <div id="examActiveScreen" class="hidden space-y-5">
+        <!-- Exam Header Bar -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <div class="flex items-center gap-3">
+              <span class="px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 font-extrabold text-base flex items-center gap-2">
+                <i class="fa-regular fa-clock"></i> <span id="examTimerDisplay">60:00</span>
+              </span>
+              <span class="text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300">
+                Đã làm: <strong id="examAnsweredCount" class="text-indigo-600 dark:text-indigo-400">0</strong> / <span id="examTotalCount">40</span>
+              </span>
             </div>
-            <div class="text-sm">
-              <div class="font-semibold text-slate-900 dark:text-white">Đã làm: <span id="examAnsweredCount" class="text-indigo-600 dark:text-indigo-400">0</span> / <span id="examTotalCount">40</span></div>
-              <div class="w-36 sm:w-48 h-2 bg-slate-200 dark:bg-slate-800 rounded-full mt-1 overflow-hidden">
-                <div id="examProgressBar" class="h-full bg-indigo-600 transition-all duration-300" style="width: 0%"></div>
-              </div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="confirmQuitExam()" class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs sm:text-sm font-semibold transition-colors">
+                Thoát
+              </button>
+              <button type="button" onclick="confirmSubmitExam()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition-colors flex items-center gap-1.5">
+                <i class="fa-solid fa-paper-plane"></i> Nộp bài
+              </button>
             </div>
           </div>
-
-          <div class="flex items-center gap-2">
-            <button onclick="confirmQuitExam()" class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-semibold">Thoát</button>
-            <button onclick="confirmSubmitExam()" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm flex items-center gap-2">
-              <i class="fa-solid fa-paper-plane"></i> Nộp bài
-            </button>
+          <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+            <div id="examProgressBar" class="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all" style="width: 0%"></div>
           </div>
         </div>
 
+        <!-- Exam Question + Palette -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           <div class="lg:col-span-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
             <div id="examQuestionContainer"></div>
-            <div class="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <button onclick="prevExamQuestion()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-semibold text-sm flex items-center gap-2">
+            <div class="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+              <button type="button" onclick="prevExamQuestion()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-semibold text-sm flex items-center gap-2">
                 <i class="fa-solid fa-arrow-left"></i> Câu trước
               </button>
-              <span id="examCounter" class="text-sm font-semibold text-slate-500">1 / 40</span>
-              <button onclick="nextExamQuestion()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm flex items-center gap-2">
+              <span id="examCounter" class="text-sm font-semibold text-slate-500 dark:text-slate-400">1 / 40</span>
+              <button type="button" onclick="nextExamQuestion()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm flex items-center gap-2">
                 Câu tiếp <i class="fa-solid fa-arrow-right"></i>
               </button>
             </div>
           </div>
 
           <div class="lg:col-span-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
-            <h3 class="font-bold text-sm mb-3 flex items-center gap-2"><i class="fa-solid fa-table-cells text-indigo-500"></i> Phiếu trả lời</h3>
+            <h3 class="font-bold text-sm text-slate-900 dark:text-white mb-3 flex items-center gap-2">
+              <i class="fa-solid fa-list-ol text-indigo-500"></i> Phiếu trả lời
+            </h3>
             <div id="examPalette" class="palette-grid max-h-[420px] overflow-y-auto pr-1"></div>
           </div>
         </div>
@@ -402,223 +442,413 @@
 
       <!-- Exam Result Screen -->
       <div id="examResultScreen" class="hidden space-y-5">
-        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-sm text-center">
-          <h2 class="text-2xl font-bold text-slate-900 dark:text-white mb-2">Kết quả bài thi thử</h2>
-          <div class="text-5xl font-extrabold text-indigo-600 dark:text-indigo-400 my-4" id="resScore">0.0 / 10</div>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-2xl mx-auto mt-5">
-            <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300">
-              <div class="text-xs font-medium">Số câu đúng</div>
-              <div class="text-xl font-bold mt-0.5" id="resCorrect">0</div>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm text-center">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Kết quả bài thi thử</div>
+          <div id="resScore" class="text-4xl sm:text-5xl font-extrabold text-indigo-600 dark:text-indigo-400 mb-4">0.00 / 10</div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-2xl mx-auto mb-5">
+            <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800">
+              <div class="text-xs text-emerald-700 dark:text-emerald-300 font-semibold">Đúng</div>
+              <div id="resCorrect" class="text-xl font-extrabold text-emerald-600 dark:text-emerald-400">0</div>
             </div>
-            <div class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300">
-              <div class="text-xs font-medium">Số câu sai</div>
-              <div class="text-xl font-bold mt-0.5" id="resWrong">0</div>
+            <div class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800">
+              <div class="text-xs text-rose-700 dark:text-rose-300 font-semibold">Sai</div>
+              <div id="resWrong" class="text-xl font-extrabold text-rose-600 dark:text-rose-400">0</div>
             </div>
-            <div class="p-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-              <div class="text-xs font-medium">Chưa làm</div>
-              <div class="text-xl font-bold mt-0.5" id="resSkipped">0</div>
+            <div class="p-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <div class="text-xs text-slate-600 dark:text-slate-400 font-semibold">Bỏ trống</div>
+              <div id="resSkipped" class="text-xl font-extrabold text-slate-700 dark:text-slate-200">0</div>
             </div>
-            <div class="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300">
-              <div class="text-xs font-medium">Thời gian</div>
-              <div class="text-xl font-bold mt-0.5" id="resTime">00:00</div>
+            <div class="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800">
+              <div class="text-xs text-indigo-700 dark:text-indigo-300 font-semibold">Thời gian</div>
+              <div id="resTime" class="text-xl font-extrabold text-indigo-600 dark:text-indigo-400">00:00</div>
             </div>
           </div>
-          <div class="mt-6 flex flex-wrap justify-center gap-3">
-            <button onclick="resetExamToSetup()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm flex items-center gap-2">
-              <i class="fa-solid fa-rotate-right"></i> Làm đề thi mới
-            </button>
-          </div>
+          <button type="button" onclick="resetExamToSetup()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm">
+            <i class="fa-solid fa-rotate-right mr-1.5"></i> Thi đề mới
+          </button>
         </div>
 
-        <!-- Review Section -->
         <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
           <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <h3 class="font-bold text-lg">Xem lại chi tiết bài làm</h3>
-            <div class="flex gap-1.5">
-              <button onclick="renderExamReview('all')" data-rfilter="all" class="rfilter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white">Tất cả</button>
-              <button onclick="renderExamReview('wrong')" data-rfilter="wrong" class="rfilter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800">Chỉ câu sai / bỏ trống</button>
-              <button onclick="renderExamReview('correct')" data-rfilter="correct" class="rfilter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800">Chỉ câu đúng</button>
+            <h3 class="font-bold text-base text-slate-900 dark:text-white">Xem lại chi tiết bài làm</h3>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="renderExamReview('all')" data-rfilter="all" class="rfilter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white">Tất cả</button>
+              <button type="button" onclick="renderExamReview('correct')" data-rfilter="correct" class="rfilter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Câu đúng</button>
+              <button type="button" onclick="renderExamReview('wrong')" data-rfilter="wrong" class="rfilter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Câu sai / Bỏ trống</button>
             </div>
           </div>
-          <div id="examReviewList" class="space-y-4"></div>
+          <div id="examReviewList" class="space-y-3"></div>
         </div>
       </div>
     </section>
 
-    <!-- ==================== TAB 3: EDITOR & MANAGEMENT ==================== -->
-    <section id="tab-editor" class="tab-panel hidden animate-fade-in">
-      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm mb-5">
+    <!-- ==================== TAB 3: EDITOR & QUESTION MANAGEMENT ==================== -->
+    <section id="tab-editor" class="tab-panel hidden animate-fade-in space-y-4">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex-1 min-w-[220px] relative">
+          <div class="flex-1 min-w-[200px] relative">
             <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
-            <input id="editorSearchInput" type="text" oninput="editorPage=1; renderEditorList()" placeholder="Tìm theo số câu (vd: 45) hoặc từ khóa..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <input id="editorSearchInput" type="text" oninput="editorPage=1; renderEditorList()" placeholder="Tìm theo số câu, nội dung câu hỏi hoặc đáp án..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <select id="editorFilterSelect" onchange="editorPage=1; renderEditorList()" class="px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium">
               <option value="all">Tất cả câu hỏi</option>
               <option value="hasImg">Đã có hình ảnh</option>
-              <option value="needsImg">Cần bổ sung hình ảnh</option>
+              <option value="needsImg">Cần bổ sung ảnh</option>
             </select>
-            <button onclick="openEditModal(null)" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm flex items-center gap-2 shadow-sm">
-              <i class="fa-solid fa-plus"></i> Thêm câu hỏi mới
+            <button type="button" onclick="openEditModal(null)" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm flex items-center gap-2 shadow-sm transition-colors">
+              <i class="fa-solid fa-plus"></i> Thêm câu hỏi
             </button>
           </div>
         </div>
       </div>
 
       <div id="editorList" class="space-y-3"></div>
-
-      <!-- Pagination -->
-      <div id="editorPagination" class="mt-5 flex items-center justify-center gap-2"></div>
+      <div id="editorPagination" class="flex items-center justify-center gap-2 pt-2"></div>
     </section>
 
     <!-- ==================== TAB 4: SETTINGS & IMPORT ==================== -->
-    <section id="tab-settings" class="tab-panel hidden animate-fade-in">
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <!-- Import New Exam Card -->
-        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
-          <h2 class="text-lg font-bold flex items-center gap-2 mb-1">
-            <i class="fa-solid fa-file-import text-indigo-600"></i> Tải đề mới lên (Import)
-          </h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">
-            Hỗ trợ file Word (<strong>.docx</strong> — chuẩn Azota <code>*A.</code>, ngân hàng câu hỏi <code>[&lt;$&gt;]</code>, tự nhận diện đáp án tô màu/bôi vàng/gạch chân/in đậm &amp; trích xuất ảnh), file PDF (<strong>.pdf</strong>), file Text (<strong>.txt</strong>) và sao lưu (<strong>.json</strong>).
-          </p>
+    <section id="tab-settings" class="tab-panel hidden animate-fade-in space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Import Questions Card -->
+        <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+          <div>
+            <h2 class="text-lg font-bold flex items-center gap-2 text-slate-900 dark:text-white">
+              <i class="fa-solid fa-file-import text-indigo-600"></i> Tải lên bộ đề mới / Nhập câu hỏi
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              Hỗ trợ file <strong>.docx</strong> (Azota <code>*A.</code>, ngân hàng <code>[&lt;$&gt;]</code>, đáp án tô màu/highlight/gạch chân/in đậm kèm hình ảnh), <strong>.pdf</strong>, <strong>.txt</strong> và <strong>.json</strong>.
+            </p>
+          </div>
 
-          <!-- Dropzone -->
-          <div id="importDropZone" onclick="document.getElementById('importFileInput').click()" class="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-400 rounded-2xl p-6 text-center cursor-pointer transition-colors bg-slate-50/70 dark:bg-slate-800/40">
+          <div id="importDropZone" onclick="document.getElementById('importFileInput').click()" class="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-indigo-500 rounded-2xl p-6 text-center cursor-pointer transition-colors bg-slate-50/70 dark:bg-slate-800/40">
             <i class="fa-solid fa-cloud-arrow-up text-3xl text-indigo-500 mb-2"></i>
-            <p class="text-sm font-semibold">Bấm chọn file hoặc kéo thả vào đây</p>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Chấp nhận: .docx, .pdf, .txt, .json</p>
+            <p class="text-sm font-bold text-slate-700 dark:text-slate-200">Bấm để chọn file hoặc kéo thả vào đây</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Định dạng: .docx, .pdf, .txt, .json</p>
             <input id="importFileInput" type="file" accept=".docx,.pdf,.txt,.json" class="hidden" onchange="handleImportFile(event)" />
           </div>
 
-          <!-- Import Mode -->
-          <div class="mt-4 space-y-2">
-            <label class="text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Chế độ nhập dữ liệu</label>
-            <div class="grid grid-cols-1 gap-2">
-              <label class="flex items-center gap-2.5 p-3 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/40 dark:bg-indigo-950/20 cursor-pointer hover:bg-indigo-50 dark:hover:bg-indigo-950/40">
-                <input type="radio" name="importMode" value="newDeck" checked onchange="toggleImportNewDeckFields()" class="text-indigo-600" />
-                <div>
-                  <div class="text-sm font-semibold">Lưu thành bộ đề mới trong Thư viện</div>
-                  <div class="text-[11px] text-slate-500">Tạo thêm một bộ đề độc lập, không ảnh hưởng bộ đề đang mở</div>
-                </div>
-              </label>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <label class="flex items-center gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
-                  <input type="radio" name="importMode" value="replace" onchange="toggleImportNewDeckFields()" class="text-indigo-600" />
-                  <div>
-                    <div class="text-sm font-semibold">Ghi đè bộ đề hiện tại</div>
-                    <div class="text-[11px] text-slate-500">Thay câu hỏi của bộ đang mở</div>
-                  </div>
-                </label>
-                <label class="flex items-center gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
-                  <input type="radio" name="importMode" value="merge" onchange="toggleImportNewDeckFields()" class="text-indigo-600" />
-                  <div>
-                    <div class="text-sm font-semibold">Gộp thêm vào bộ hiện tại</div>
-                    <div class="text-[11px] text-slate-500">Nối thêm câu mới vào bộ đang mở</div>
-                  </div>
-                </label>
+          <!-- Import Preview Box -->
+          <div id="importPreviewBox" class="hidden p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 space-y-3 animate-fade-in">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span class="font-bold text-indigo-900 dark:text-indigo-200 truncate">
+                <i class="fa-solid fa-file-lines mr-1"></i> <span id="importFileName"></span>
+              </span>
+              <div class="flex items-center gap-2 font-bold">
+                <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-300"><span id="importQCount">0</span> câu</span>
+                <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-300"><span id="importImgCount">0</span> ảnh</span>
               </div>
             </div>
-          </div>
 
-          <!-- New Deck Metadata (when importMode === 'newDeck') -->
-          <div id="importNewDeckFields" class="mt-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <input id="importNewDeckName" type="text" placeholder="Tên bộ đề mới (tự lấy theo tên file nếu để trống)" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
-              <input id="importNewDeckSubject" type="text" placeholder="Môn học / Danh mục (vd: Giải tích, EPU...)" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+            <div id="importExtraNotice" class="hidden"></div>
+
+            <div class="space-y-2 text-xs">
+              <div class="font-bold uppercase text-slate-500">Chọn cách lưu dữ liệu:</div>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="radio" name="importMode" value="newDeck" checked onchange="toggleImportNewDeckFields()" class="text-indigo-600" />
+                <span class="font-semibold">Tạo thành một bộ đề mới trong Thư viện</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="radio" name="importMode" value="replace" onchange="toggleImportNewDeckFields()" class="text-indigo-600" />
+                <span class="font-semibold">Thay thế toàn bộ câu hỏi của bộ đề đang mở</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="radio" name="importMode" value="append" onchange="toggleImportNewDeckFields()" class="text-indigo-600" />
+                <span class="font-semibold">Gộp thêm vào cuối bộ đề đang mở</span>
+              </label>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <input id="importNewDeckPass" type="password" placeholder="Đặt mật khẩu ngay (để trống nếu công khai)" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+
+            <div id="importNewDeckFields" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-indigo-200/60 dark:border-indigo-800">
+              <input id="importNewDeckName" type="text" placeholder="Tên bộ đề mới (tự lấy theo tên file)..." class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+              <input id="importNewDeckSubject" type="text" placeholder="Môn học / Danh mục..." class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+              <input id="importNewDeckPass" type="password" placeholder="Mật khẩu bảo vệ (tùy chọn)..." class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
               <select id="importNewDeckLockMode" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium">
-                <option value="full">Khóa toàn bộ (Ôn + Sửa)</option>
-                <option value="edit">Chỉ khóa chỉnh sửa & quản lý</option>
+                <option value="full">Khóa toàn bộ</option>
+                <option value="edit">Chỉ khóa chỉnh sửa</option>
               </select>
             </div>
-          </div>
 
-          <!-- Preview Area -->
-          <div id="importPreviewBox" class="hidden mt-4 p-4 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800">
-            <div class="flex items-center justify-between mb-2">
-              <span class="text-sm font-bold text-indigo-800 dark:text-indigo-200"><i class="fa-solid fa-check-circle mr-1"></i>Đã phân tích xong!</span>
-              <span id="importFileName" class="text-xs text-indigo-600 dark:text-indigo-300 truncate max-w-[180px]"></span>
-            </div>
-            <div class="flex gap-4 text-xs font-semibold mb-3">
-              <span>Số câu hỏi: <strong id="importQCount" class="text-base">0</strong></span>
-              <span>Hình ảnh trích xuất: <strong id="importImgCount" class="text-base">0</strong></span>
-            </div>
-            <div id="importExtraNotice" class="hidden mb-3 p-2.5 rounded-xl text-[11px] leading-relaxed"></div>
-            <div class="flex gap-2">
-              <button onclick="confirmImportData()" class="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm">Xác nhận lưu</button>
-              <button onclick="cancelImportPreview()" class="px-4 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm font-semibold">Hủy</button>
+            <div class="flex justify-end gap-2 pt-1">
+              <button type="button" onclick="cancelImportPreview()" class="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-semibold">Hủy</button>
+              <button type="button" onclick="confirmImportData()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm">
+                <i class="fa-solid fa-check mr-1"></i> Xác nhận nhập đề
+              </button>
             </div>
           </div>
         </div>
 
-        <!-- Backup, Restore & Preferences -->
-        <div class="space-y-5">
-          <!-- Experience Settings -->
-          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
-            <h2 class="text-lg font-bold flex items-center gap-2 mb-4">
-              <i class="fa-solid fa-sliders text-indigo-600"></i> Tùy chỉnh trải nghiệm
+        <!-- Display Preferences & Backup Card -->
+        <div class="lg:col-span-5 space-y-5">
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
+            <h2 class="text-base font-bold flex items-center gap-2 text-slate-900 dark:text-white">
+              <i class="fa-solid fa-sliders text-indigo-600"></i> Cài đặt hiển thị &amp; Trải nghiệm
             </h2>
-            <div class="space-y-4">
-              <div class="flex items-center justify-between">
-                <div>
-                  <div class="text-sm font-semibold">Chế độ tối (Dark Mode)</div>
-                  <div class="text-xs text-slate-500">Bảo vệ mắt khi ôn thi ban đêm</div>
-                </div>
-                <input id="settingDarkMode" type="checkbox" onchange="toggleDarkMode(this.checked)" class="w-5 h-5 rounded text-indigo-600 cursor-pointer" />
-              </div>
-              <div class="flex items-center justify-between">
-                <div>
-                  <div class="text-sm font-semibold">Tự động chuyển câu khi trả lời đúng</div>
-                  <div class="text-xs text-slate-500">Chuyển sang câu tiếp theo sau 0.8 giây</div>
-                </div>
-                <input id="settingAutoNext" type="checkbox" onchange="updateSettings()" class="w-5 h-5 rounded text-indigo-600 cursor-pointer" />
-              </div>
-              <div class="flex items-center justify-between">
-                <div>
-                  <div class="text-sm font-semibold">Cỡ chữ hiển thị</div>
-                  <div class="text-xs text-slate-500">Điều chỉnh kích thước chữ câu hỏi</div>
-                </div>
-                <select id="settingFontSize" onchange="updateSettings()" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-semibold">
-                  <option value="sm">Nhỏ</option>
-                  <option value="md" selected>Vừa</option>
-                  <option value="lg">Lớn</option>
-                </select>
-              </div>
+            <label class="flex items-center justify-between gap-3 cursor-pointer">
+              <span class="text-sm font-medium">Chế độ tối (Dark Mode)</span>
+              <input id="settingDarkMode" type="checkbox" onchange="toggleDarkMode(this.checked)" class="w-4 h-4 rounded text-indigo-600" />
+            </label>
+            <label class="flex items-center justify-between gap-3 cursor-pointer">
+              <span class="text-sm font-medium">Tự động sang câu tiếp khi chọn đúng</span>
+              <input id="settingAutoNext" type="checkbox" onchange="updateSettings()" class="w-4 h-4 rounded text-indigo-600" />
+            </label>
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-sm font-medium">Cỡ chữ hiển thị</span>
+              <select id="settingFontSize" onchange="updateSettings()" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium">
+                <option value="sm">Nhỏ</option>
+                <option value="md">Vừa (Mặc định)</option>
+                <option value="lg">Lớn</option>
+              </select>
             </div>
           </div>
 
-          <!-- Backup & Danger Zone -->
-          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
-            <h2 class="text-lg font-bold flex items-center gap-2 mb-4">
-              <i class="fa-solid fa-database text-indigo-600"></i> Sao lưu & Khôi phục
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3">
+            <h2 class="text-base font-bold flex items-center gap-2 text-slate-900 dark:text-white">
+              <i class="fa-solid fa-database text-emerald-600"></i> Sao lưu &amp; Dữ liệu
             </h2>
-            <div class="space-y-2.5">
-              <button onclick="exportBackupJSON()" class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm flex items-center justify-center gap-2">
-                <i class="fa-solid fa-download"></i> Xuất bộ đề hiện tại (.json)
+            <div class="grid grid-cols-1 gap-2">
+              <button type="button" onclick="exportBackupJSON()" class="w-full py-2.5 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors">
+                <i class="fa-solid fa-download text-indigo-500"></i> Xuất bộ đề hiện tại (.json)
               </button>
-              <button onclick="exportFullWorkspaceJSON()" class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm flex items-center justify-center gap-2">
-                <i class="fa-solid fa-box-archive"></i> Sao lưu toàn bộ kho đề & mật khẩu (.json)
+              <button type="button" onclick="exportFullWorkspaceJSON()" class="w-full py-2.5 px-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors">
+                <i class="fa-solid fa-cloud-arrow-down"></i> Sao lưu toàn bộ kho đề (.json)
               </button>
-              <button onclick="document.getElementById('restoreWorkspaceInput').click()" class="w-full py-2.5 px-4 rounded-xl bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/50 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 font-semibold text-sm flex items-center justify-center gap-2">
-                <i class="fa-solid fa-upload"></i> Khôi phục toàn bộ kho đề (.json)
+              <button type="button" onclick="document.getElementById('restoreWorkspaceInput').click()" class="w-full py-2.5 px-3.5 rounded-xl bg-sky-50 dark:bg-sky-950/50 hover:bg-sky-100 dark:hover:bg-sky-900/50 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors">
+                <i class="fa-solid fa-cloud-arrow-up"></i> Khôi phục kho đề từ file sao lưu
               </button>
               <input id="restoreWorkspaceInput" type="file" accept=".json" class="hidden" onchange="handleRestoreWorkspace(event)" />
-              <button onclick="askResetProgress()" class="w-full py-2.5 px-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-semibold text-sm flex items-center justify-center gap-2">
-                <i class="fa-solid fa-eraser"></i> Xóa tiến độ làm bài (bộ đề hiện tại)
+            </div>
+            <div class="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button type="button" onclick="askResetProgress()" class="py-2 px-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-700 dark:text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-eraser"></i> Xóa tiến độ bộ đề này
               </button>
-              <button onclick="askRestoreDefault()" class="w-full py-2.5 px-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-semibold text-sm flex items-center justify-center gap-2">
-                <i class="fa-solid fa-rotate-left"></i> Khôi phục bộ đề mặc định LTDKTD2 (218 câu)
+              <button type="button" onclick="askRestoreDefault()" class="py-2 px-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-rotate-left"></i> Khôi phục đề gốc
               </button>
             </div>
           </div>
         </div>
       </div>
     </section>
+
+    <!-- ==================== TAB 5: SHARE & RECEIVE DECKS ==================== -->
+    <section id="tab-share" class="tab-panel hidden animate-fade-in space-y-5">
+      <!-- Learner Profile & Auto-Save Progress Card -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-center gap-3.5 min-w-0">
+            <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center text-xl shadow-sm shrink-0">
+              <i class="fa-solid fa-id-card"></i>
+            </div>
+            <div class="min-w-0">
+              <h2 class="font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
+                Hồ sơ người làm bài &amp; Tự động lưu tiến trình
+              </h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Khi mở đề được chia sẻ, mọi câu đã làm, câu đánh dấu và điểm thi thử của bạn đều được lưu riêng tự động trên thiết bị này.
+              </p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <input id="learnerNameInput" type="text" placeholder="Nhập tên của bạn (vd: Nguyễn Văn A)..." class="flex-1 sm:w-56 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+            <button type="button" onclick="saveLearnerName()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition-colors">
+              <i class="fa-solid fa-check mr-1"></i>Lưu tên
+            </button>
+            <button type="button" onclick="copyLearnerProgressReport()" class="px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-bold transition-colors flex items-center gap-1.5">
+              <i class="fa-solid fa-clipboard-check"></i> Sao chép báo cáo tiến độ
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Two-Column Share & Receive Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- LEFT: CREATE SHARE PACKAGE -->
+        <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+          <div>
+            <h2 class="text-lg font-bold flex items-center gap-2 text-slate-900 dark:text-white">
+              <i class="fa-solid fa-paper-plane text-indigo-600"></i> Chia sẻ bộ đề cho người khác
+            </h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              Tạo link, mã chia sẻ, hoặc file HTML tự chạy gửi qua Zalo / Messenger. Người nhận vào làm ngay và tự lưu tiến trình riêng trên máy của họ.
+            </p>
+          </div>
+
+          <!-- Select Deck to Share -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Chọn bộ đề muốn chia sẻ</label>
+              <select id="shareDeckSelect" onchange="updateSharePreviewInfo()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                <!-- Populated by JS -->
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Chế độ mở mặc định</label>
+              <select id="shareDefaultTab" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-medium focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                <option value="practice">Ôn luyện (xem đáp án ngay)</option>
+                <option value="exam">Thi thử (tính giờ &amp; chấm điểm)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Creator Info & Message -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Tên người chia sẻ (Tùy chọn)</label>
+              <input id="shareCreatorInput" type="text" placeholder="Ví dụ: Nhóm ôn thi K18, Thầy/Cô..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Lời nhắn kèm theo (Tùy chọn)</label>
+              <input id="shareMessageInput" type="text" placeholder="Vd: Ôn kỹ chương 1-4 trước khi thi nhé!" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+            </div>
+          </div>
+
+          <!-- Share Options -->
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="shareReadOnlyToggle" type="checkbox" checked class="w-4 h-4 rounded text-indigo-600" />
+              <span class="font-medium text-slate-700 dark:text-slate-200">Chế độ chỉ làm bài (không cho người nhận sửa/xóa câu hỏi gốc)</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="shareIncludeImagesToggle" type="checkbox" onchange="updateSharePreviewInfo()" class="w-4 h-4 rounded text-indigo-600" />
+              <span class="font-medium text-slate-700 dark:text-slate-200">Kèm hình ảnh trong Link/Mã chia sẻ <span class="text-slate-400">(khuyên tắt nếu có nhiều ảnh để link ngắn gọn)</span></span>
+            </label>
+            <div id="shareDeckStatsHint" class="pt-1.5 border-t border-slate-200/70 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400"></div>
+          </div>
+
+          <!-- Method 1 & 2: Online Link & Quick Share Code -->
+          <div class="space-y-2.5 pt-1">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button type="button" onclick="generateShareLink()" class="py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-bold text-sm shadow-sm flex items-center justify-center gap-2 transition-all">
+                <i class="fa-solid fa-link"></i> Tạo Link chia sẻ
+              </button>
+              <button type="button" onclick="generateShareCode()" class="py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-sm flex items-center justify-center gap-2 transition-all">
+                <i class="fa-solid fa-code"></i> Tạo Mã chia sẻ nhanh
+              </button>
+            </div>
+
+            <!-- Generated Output Box -->
+            <div id="shareOutputBox" class="hidden p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span id="shareOutputLabel" class="text-xs font-bold text-indigo-800 dark:text-indigo-200">Link chia sẻ đã sẵn sàng</span>
+                <span id="shareOutputSize" class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-300"></span>
+              </div>
+              <textarea id="shareOutputText" rows="3" readonly class="w-full p-2.5 rounded-lg border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-900 text-xs font-mono break-all focus:outline-none"></textarea>
+              <div id="shareOutputWarning" class="hidden text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 px-2.5 py-1.5 rounded-lg border border-amber-200 dark:border-amber-800"></div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="copyShareOutput()" class="flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                  <i class="fa-regular fa-copy"></i> Sao chép để gửi ngay
+                </button>
+                <button type="button" onclick="document.getElementById('shareOutputBox').classList.add('hidden')" class="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-semibold">Đóng</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Method 3: Standalone HTML & JSON Package (100% Images + Offline Ready) -->
+          <div class="pt-3 border-t border-slate-100 dark:border-slate-800">
+            <div class="text-xs font-bold uppercase text-slate-500 mb-2 flex items-center gap-1.5">
+              <i class="fa-solid fa-box-open text-emerald-500"></i> Chia sẻ qua File (Giữ 100% hình ảnh — Gửi qua Zalo / Messenger / Email)
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button type="button" onclick="downloadStandaloneHtml()" class="py-2.5 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-sm flex items-center justify-center gap-2 transition-colors">
+                <i class="fa-solid fa-file-code"></i> Tải file HTML tự chạy (.html)
+              </button>
+              <button type="button" onclick="downloadShareJSON()" class="py-2.5 px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-bold text-xs sm:text-sm border border-slate-200 dark:border-slate-700 flex items-center justify-center gap-2 transition-colors">
+                <i class="fa-solid fa-file-export"></i> Tải gói đề chia sẻ (.json)
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
+              <i class="fa-regular fa-lightbulb text-amber-500 mr-1"></i><strong>Mẹo:</strong> Với <strong>file HTML tự chạy</strong>, người nhận chỉ cần mở trực tiếp trên trình duyệt (điện thoại hoặc máy tính) là làm bài được ngay mà không cần cài đặt hay nhập gì thêm, tiến trình của họ vẫn tự động lưu lại cho lần mở sau!
+            </p>
+          </div>
+        </div>
+
+        <!-- RIGHT: RECEIVE SHARED DECK -->
+        <div class="lg:col-span-5 space-y-5">
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+            <div>
+              <h2 class="text-lg font-bold flex items-center gap-2 text-slate-900 dark:text-white">
+                <i class="fa-solid fa-inbox text-emerald-600"></i> Vào làm bộ đề được chia sẻ
+              </h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                Dán <strong>Link chia sẻ</strong>, <strong>Mã chia sẻ</strong> (<code>EPU-SHARE:...</code>) hoặc tải lên <strong>File chia sẻ (.json)</strong> bạn nhận được.
+              </p>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Dán Link hoặc Mã chia sẻ</label>
+              <textarea id="receiveShareInput" rows="4" placeholder="Dán đường link có chứa #share=... hoặc mã EPU-SHARE:... vào đây..." class="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-mono focus:ring-2 focus:ring-emerald-500 focus:outline-none"></textarea>
+              <button type="button" onclick="handleReceiveShareInput()" class="mt-2.5 w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm flex items-center justify-center gap-2 transition-colors">
+                <i class="fa-solid fa-folder-plus"></i> Mở bộ đề &amp; Bắt đầu làm bài
+              </button>
+            </div>
+
+            <div class="relative flex items-center py-1">
+              <div class="flex-grow border-t border-slate-200 dark:border-slate-800"></div>
+              <span class="px-3 text-[11px] font-bold uppercase text-slate-400">Hoặc</span>
+              <div class="flex-grow border-t border-slate-200 dark:border-slate-800"></div>
+            </div>
+
+            <div id="receiveShareDropZone" onclick="document.getElementById('receiveShareFileInput').click()" class="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 rounded-xl p-4 text-center cursor-pointer transition-colors bg-slate-50/60 dark:bg-slate-800/40">
+              <i class="fa-solid fa-file-arrow-up text-2xl text-emerald-500 mb-1.5"></i>
+              <p class="text-xs font-semibold text-slate-700 dark:text-slate-200">Chọn hoặc kéo thả file gói đề chia sẻ (.json)</p>
+              <input id="receiveShareFileInput" type="file" accept=".json" class="hidden" onchange="handleReceiveShareFile(event)" />
+            </div>
+          </div>
+
+          <!-- List of Received Shared Decks & Saved Progress -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+            <h3 class="font-bold text-sm text-slate-900 dark:text-white mb-3 flex items-center justify-between">
+              <span><i class="fa-solid fa-bookmark text-indigo-500 mr-1.5"></i>Bộ đề được chia sẻ đã lưu trên máy</span>
+              <span id="sharedDecksCountBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 font-bold">0</span>
+            </h3>
+            <div id="receivedSharedDecksList" class="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <!-- ==================== SHARED DECK WELCOME / RESUME MODAL ==================== -->
+  <div id="sharedWelcomeModal" class="fixed inset-0 z-50 hidden bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 w-full max-w-md p-6 shadow-2xl animate-fade-in">
+      <div class="text-center mb-4">
+        <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center mx-auto mb-3 text-2xl shadow-md">
+          <i class="fa-solid fa-share-nodes"></i>
+        </div>
+        <h3 class="font-bold text-lg text-slate-900 dark:text-white">Bộ đề được chia sẻ</h3>
+        <p id="swDeckName" class="text-sm font-bold text-indigo-600 dark:text-indigo-400 mt-1"></p>
+        <p id="swDeckMeta" class="text-xs text-slate-500 dark:text-slate-400 mt-1"></p>
+      </div>
+
+      <div id="swMessageBox" class="hidden mb-3.5 p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-xs text-indigo-800 dark:text-indigo-200">
+        <i class="fa-solid fa-quote-left mr-1 opacity-70"></i><span id="swMessageText"></span>
+      </div>
+
+      <div id="swExistingProgressBox" class="hidden mb-3.5 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-200">
+        <i class="fa-solid fa-clock-rotate-left mr-1"></i><span id="swExistingProgressText"></span>
+      </div>
+
+      <div class="mb-4">
+        <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Tên của bạn (để lưu kèm kết quả trên máy này)</label>
+        <input id="swLearnerNameInput" type="text" placeholder="Nhập tên của bạn (có thể để trống)..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <button id="swStartBtn" type="button" onclick="confirmStartSharedDeck(false)" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white text-sm font-bold shadow-sm">
+          Bắt đầu làm bài ngay
+        </button>
+        <button id="swResetBtn" type="button" onclick="confirmStartSharedDeck(true)" class="hidden w-full py-2 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-bold">
+          Làm lại từ đầu (xóa tiến độ cũ)
+        </button>
+        <button type="button" onclick="closeSharedWelcomeModal()" class="w-full py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300">
+          Để sau
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- ==================== CREATE / EDIT DECK MODAL ==================== -->
   <div id="deckModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
@@ -1795,7 +2025,12 @@ D. Trên trục thực dương của mặt phẳng z
     let questions = [];
     let progress = {};   // { [qId]: { selected: number, isCorrect: boolean } }
     let bookmarks = {};  // { [qId]: true }
-    let settings = { darkMode: false, autoNext: false, fontSize: 'md' };
+    let settings = { darkMode: false, autoNext: false, fontSize: 'md', learnerName: '' };
+
+    // Snapshot HTML ban đầu để xuất file .html tự chạy sạch (không dính DOM đang render)
+    let INITIAL_HEAD_HTML = '';
+    let INITIAL_BODY_HTML = '';
+    let pendingIncomingSharePkg = null;
 
     // Practice state
     let practiceFilter = 'all';
@@ -1977,11 +2212,16 @@ D. Trên trục thực dương của mặt phẳng z
       bookmarks = active.bookmarks || {};
       if (!Array.isArray(active.examHistory)) active.examHistory = [];
 
-      document.getElementById('rangeFrom').value = 1;
-      document.getElementById('rangeTo').value = Math.max(1, questions.length);
-      document.getElementById('examCountInput').max = Math.max(1, questions.length);
-      if (parseInt(document.getElementById('examCountInput').value, 10) > questions.length) {
-        document.getElementById('examCountInput').value = Math.min(40, Math.max(1, questions.length));
+      const rangeFromEl = document.getElementById('rangeFrom');
+      const rangeToEl = document.getElementById('rangeTo');
+      const examCountEl = document.getElementById('examCountInput');
+      if (rangeFromEl) rangeFromEl.value = 1;
+      if (rangeToEl) rangeToEl.value = Math.max(1, questions.length);
+      if (examCountEl) {
+        examCountEl.max = Math.max(1, questions.length);
+        if (parseInt(examCountEl.value, 10) > questions.length) {
+          examCountEl.value = Math.min(40, Math.max(1, questions.length));
+        }
       }
       currentPracticeIdx = 0;
       editorPage = 1;
@@ -1993,6 +2233,20 @@ D. Trên trục thực dương của mặt phẳng z
     // 5. INITIALIZATION
     // =========================================================================
     async function initApp() {
+      // Chụp lại HTML nguyên bản trước khi ứng dụng render động (dùng để xuất file HTML chia sẻ tự chạy)
+      try {
+        INITIAL_HEAD_HTML = Array.from(document.head.children)
+          .filter(el => !(el.tagName === 'STYLE' && (el.textContent || '').includes('--tw-')))
+          .map(el => el.outerHTML)
+          .join('\n');
+        const bodyClone = document.body.cloneNode(true);
+        bodyClone.querySelectorAll('script[data-embedded-share="1"]').forEach(s => s.remove());
+        INITIAL_BODY_HTML = bodyClone.innerHTML;
+      } catch (snapErr) {
+        INITIAL_HEAD_HTML = '';
+        INITIAL_BODY_HTML = '';
+      }
+
       await openDB();
 
       const savedDecks = await dbGet('decks');
@@ -2029,6 +2283,10 @@ D. Trên trục thực dương của mặt phẳng z
         applyPracticeFilters();
       }
       setupGlobalListeners();
+
+      // Kiểm tra nếu mở từ file HTML chia sẻ tự chạy hoặc link #share=...
+      await checkIncomingSharedDeckOnLoad();
+      window.addEventListener('hashchange', () => { checkIncomingSharedDeckOnLoad(); });
     }
 
     function updateHeaderSubtitle() {
@@ -2127,7 +2385,10 @@ D. Trên trục thực dương của mặt phẳng z
         renderExamHistory();
       } else if (tabName === 'editor') {
         renderEditorList();
+      } else if (tabName === 'share') {
+        renderShareTab();
       }
+      renderSharedDeckBanner(tabName);
     }
 
     // Áp dụng cài đặt giao diện (Dark Mode, cỡ chữ, checkbox)
@@ -2146,6 +2407,8 @@ D. Trên trục thực dương của mặt phẳng z
       if (autoChk) autoChk.checked = !!settings.autoNext;
       const fontSel = document.getElementById('settingFontSize');
       if (fontSel) fontSel.value = settings.fontSize || 'md';
+      const learnerInp = document.getElementById('learnerNameInput');
+      if (learnerInp) learnerInp.value = settings.learnerName || '';
 
       const mainEl = document.querySelector('main');
       if (mainEl) {
@@ -2241,6 +2504,8 @@ D. Trên trục thực dương của mặt phẳng z
           } else {
             lockBadge = `<span class="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 text-[11px] font-semibold"><i class="fa-solid fa-lock mr-1"></i>${d.lockMode === 'full' ? 'Khóa toàn bộ' : 'Khóa chỉnh sửa'}</span>`;
           }
+        } else if (d.sharedMeta) {
+          lockBadge = `<span class="px-2 py-0.5 rounded-md bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300 text-[11px] font-semibold"><i class="fa-solid fa-share-nodes mr-1"></i>Được chia sẻ</span>`;
         }
 
         return `
@@ -2276,7 +2541,8 @@ D. Trên trục thực dương của mặt phẳng z
                 </button>
                 ${isUnlockedNow ? `<button onclick="relockDeck('${d.id}')" title="Khóa lại ngay" class="px-3 py-2 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 hover:bg-amber-200 text-xs font-bold"><i class="fa-solid fa-lock"></i></button>` : ''}
               </div>
-              <div class="grid grid-cols-5 gap-1">
+              <div class="grid grid-cols-6 gap-1">
+                <button onclick="openShareForDeck('${d.id}')" title="Chia sẻ bộ đề này" class="py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-violet-50 dark:hover:bg-violet-950/40 text-slate-600 dark:text-slate-300 hover:text-violet-600 text-xs flex items-center justify-center"><i class="fa-solid fa-share-nodes"></i></button>
                 <button onclick="openPasswordModal('${d.id}')" title="Cài / Đổi mật khẩu" class="py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-amber-950/40 text-slate-600 dark:text-slate-300 hover:text-amber-600 text-xs flex items-center justify-center"><i class="fa-solid fa-key"></i></button>
                 <button onclick="openDeckModal('${d.id}')" title="Sửa thông tin" class="py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-slate-600 dark:text-slate-300 hover:text-indigo-600 text-xs flex items-center justify-center"><i class="fa-solid fa-pen"></i></button>
                 <button onclick="duplicateDeck('${d.id}')" title="Nhân bản bộ đề" class="py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-sky-50 dark:hover:bg-sky-950/40 text-slate-600 dark:text-slate-300 hover:text-sky-600 text-xs flex items-center justify-center"><i class="fa-regular fa-copy"></i></button>
@@ -2508,6 +2774,7 @@ D. Trên trục thực dương của mặt phẳng z
         copy.passwordHash = '';
         copy.passwordHint = '';
         copy.lockMode = 'none';
+        delete copy.sharedMeta;
         decks.push(copy);
         await dbSet('decks', decks);
         renderHeaderDeckSelector();
@@ -2824,7 +3091,7 @@ D. Trên trục thực dương của mặt phẳng z
       renderPracticeQuestion();
       renderPracticePalette();
       updatePracticeStats();
-
+      renderSharedDeckBanner('practice');
       if (isCorrect && settings.autoNext && currentPracticeIdx < filteredQuestions.length - 1) {
         setTimeout(() => {
           if (currentPracticeIdx === savedIdx && !document.getElementById('tab-practice').classList.contains('hidden')) {
@@ -3155,6 +3422,7 @@ D. Trên trục thực dương của mặt phẳng z
         active.examHistory = active.examHistory.slice(0, 20);
         await saveWorkspace();
         renderExamHistory();
+        renderSharedDeckBanner('exam');
       }
 
       document.getElementById('examActiveScreen').classList.add('hidden');
@@ -3354,6 +3622,10 @@ D. Trên trục thực dương của mặt phẳng z
     function openEditModal(qId) {
       const active = getActiveDeck();
       if (!active) return;
+      if (active.sharedMeta && active.sharedMeta.readOnly) {
+        showToast('Bộ đề được chia sẻ ở chế độ chỉ làm bài. Hãy Nhân bản trong Thư viện nếu muốn tự chỉnh sửa!', 'info');
+        return;
+      }
       requireDeckAccess(active, 'edit', 'Nhập mật khẩu để thêm hoặc chỉnh sửa câu hỏi trong bộ đề này.', () => {
         const isEdit = qId !== null && qId !== undefined;
         const q = isEdit ? questions.find(item => item.id === qId) : null;
@@ -4204,6 +4476,731 @@ D. Trên trục thực dương của mặt phẳng z
     }
 
     // =========================================================================
+    // 10B. TAB 5: SHARE & RECEIVE DECKS (AUTO-SAVE LEARNER PROGRESS)
+    // =========================================================================
+    const SHARE_CODE_PREFIX = 'EPU-SHARE:';
+
+    /**
+     * Sao chép chuỗi văn bản vào bộ nhớ tạm bằng document.execCommand('copy') (tương thích iFrame).
+     * @param {string} text
+     * @returns {boolean}
+     */
+    function copyTextToClipboard(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch (err) {
+        ok = false;
+      }
+      document.body.removeChild(ta);
+      return ok;
+    }
+
+    /**
+     * Nén đối tượng gói chia sẻ thành chuỗi URL-safe gọn nhẹ (ưu tiên LZString, dự phòng Base64 UTF-8).
+     * @param {Object} payload
+     * @returns {string}
+     */
+    function compressSharePayload(payload) {
+      const json = JSON.stringify(payload);
+      if (typeof LZString !== 'undefined' && LZString.compressToEncodedURIComponent) {
+        return 'lz1.' + LZString.compressToEncodedURIComponent(json);
+      }
+      const bytes = new TextEncoder().encode(json);
+      let bin = '';
+      bytes.forEach(b => { bin += String.fromCharCode(b); });
+      return 'b64.' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    /**
+     * Giải nén chuỗi chia sẻ về đối tượng gói đề chuẩn.
+     * @param {string} encoded
+     * @returns {Object|null}
+     */
+    function decompressSharePayload(encoded) {
+      if (!encoded || typeof encoded !== 'string') return null;
+      const trimmed = encoded.trim();
+      let jsonStr = '';
+
+      if (trimmed.startsWith('lz1.')) {
+        if (typeof LZString === 'undefined') {
+          throw new Error('Thư viện giải nén LZString chưa tải xong. Vui lòng kiểm tra kết nối mạng.');
+        }
+        jsonStr = LZString.decompressFromEncodedURIComponent(trimmed.slice(4));
+      } else if (trimmed.startsWith('b64.')) {
+        let b64 = trimmed.slice(4).replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4) b64 += '=';
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        jsonStr = new TextDecoder().decode(bytes);
+      } else if (typeof LZString !== 'undefined' && LZString.decompressFromEncodedURIComponent) {
+        jsonStr = LZString.decompressFromEncodedURIComponent(trimmed);
+      }
+
+      if (!jsonStr) return null;
+      return JSON.parse(jsonStr);
+    }
+
+    /**
+     * Mở thẳng tab Chia sẻ với bộ đề được chọn sẵn từ Thư viện.
+     */
+    function openShareForDeck(deckId) {
+      const target = decks.find(d => d.id === deckId);
+      if (!target) return;
+      requireDeckAccess(target, 'view', 'Nhập mật khẩu để chia sẻ bộ đề này.', () => {
+        switchTab('share');
+        const sel = document.getElementById('shareDeckSelect');
+        if (sel) {
+          sel.value = deckId;
+          updateSharePreviewInfo();
+        }
+      });
+    }
+
+    /**
+     * Hiển thị giao diện tab Chia sẻ, danh sách bộ đề có thể chia sẻ và các bộ đề đã nhận.
+     */
+    function renderShareTab() {
+      const learnerInp = document.getElementById('learnerNameInput');
+      if (learnerInp) learnerInp.value = settings.learnerName || '';
+
+      const creatorInp = document.getElementById('shareCreatorInput');
+      if (creatorInp && !creatorInp.value && settings.learnerName) {
+        creatorInp.value = settings.learnerName;
+      }
+
+      const sel = document.getElementById('shareDeckSelect');
+      if (sel) {
+        const prevVal = sel.value || activeDeckId;
+        sel.innerHTML = decks.map(d =>
+          `<option value="${d.id}" ${d.id === prevVal ? 'selected' : ''}>${escapeHtml(d.name)} (${(d.questions || []).length} câu)</option>`
+        ).join('');
+      }
+      updateSharePreviewInfo();
+      renderReceivedSharedDecksList();
+    }
+
+    /**
+     * Cập nhật dòng gợi ý thống kê dung lượng / số ảnh cho bộ đề đang chọn chia sẻ.
+     */
+    function updateSharePreviewInfo() {
+      const sel = document.getElementById('shareDeckSelect');
+      const hintEl = document.getElementById('shareDeckStatsHint');
+      if (!sel || !hintEl) return;
+      const deck = decks.find(d => d.id === sel.value) || getActiveDeck();
+      if (!deck) { hintEl.textContent = ''; return; }
+
+      const qs = deck.questions || [];
+      const imgCount = qs.reduce((sum, q) => sum + (q.image ? 1 : 0) + (Array.isArray(q.optionImages) ? q.optionImages.filter(Boolean).length : 0), 0);
+      const includeImgs = document.getElementById('shareIncludeImagesToggle')?.checked;
+
+      let msg = `Bộ đề gồm <strong>${qs.length} câu hỏi</strong>`;
+      if (imgCount > 0) {
+        msg += ` và <strong>${imgCount} hình ảnh</strong>.`;
+        if (includeImgs) {
+          msg += ' <span class="text-amber-600 dark:text-amber-400">Có ảnh kèm theo: nếu Link quá dài, hãy dùng nút <strong>Tải file HTML tự chạy</strong> hoặc <strong>Gói đề (.json)</strong>.</span>';
+        } else {
+          msg += ' (Link/Mã sẽ bỏ qua ảnh để ngắn gọn; File HTML &amp; JSON vẫn giữ đủ 100% ảnh).';
+        }
+      } else {
+        msg += ' — rất gọn nhẹ, chia sẻ nhanh qua Link, Mã hoặc File HTML đều mượt mà!';
+      }
+      hintEl.innerHTML = msg;
+    }
+
+    /**
+     * Đóng gói bộ đề chia sẻ sạch (loại bỏ tiến độ cá nhân & mật khẩu của người gửi để người nhận tự làm và tự lưu).
+     * @param {Object} deck
+     * @param {boolean} includeImages
+     * @returns {Object}
+     */
+    function buildSharePackage(deck, includeImages = true) {
+      const shareId = (deck.sharedMeta && deck.sharedMeta.shareId)
+        ? deck.sharedMeta.shareId
+        : ('sh_' + deck.id.replace(/[^a-zA-Z0-9]/g, '').slice(-10) + '_' + Math.abs(hashStringQuick(deck.name + '_' + (deck.questions || []).length)).toString(36));
+
+      const creator = (document.getElementById('shareCreatorInput')?.value || '').trim() || settings.learnerName || 'Người chia sẻ';
+      const message = (document.getElementById('shareMessageInput')?.value || '').trim();
+      const defaultTab = document.getElementById('shareDefaultTab')?.value || 'practice';
+      const readOnly = !!document.getElementById('shareReadOnlyToggle')?.checked;
+
+      // Đóng gói câu hỏi dạng gọn gàng (bỏ dữ liệu thừa để link ngắn nhất có thể)
+      const cleanQuestions = (deck.questions || []).map((q, idx) => {
+        const item = {
+          id: idx + 1,
+          n: q.number || (idx + 1),
+          q: q.question || '',
+          o: Array.isArray(q.options) ? q.options : [],
+          c: Number.isInteger(q.correctIndex) ? q.correctIndex : 0
+        };
+        if (q.note) item.nt = q.note;
+        if (q.hasImagePlaceholder) item.ph = 1;
+        if (includeImages && q.image) item.img = q.image;
+        if (includeImages && Array.isArray(q.optionImages) && q.optionImages.some(Boolean)) {
+          item.oimg = q.optionImages;
+        }
+        return item;
+      });
+
+      return {
+        v: 1,
+        app: 'LTDKTD2_EPU_SHARE',
+        shareId,
+        name: deck.name,
+        subject: deck.subject || 'Chưa phân loại',
+        description: deck.description || '',
+        sharedBy: creator,
+        message,
+        defaultTab,
+        readOnly,
+        sharedAt: new Date().toISOString(),
+        questions: cleanQuestions
+      };
+    }
+
+    /**
+     * Hàm băm chuỗi nhanh dùng để tạo shareId ổn định cho cùng một bộ đề.
+     */
+    function hashStringQuick(str) {
+      let h = 0;
+      for (let i = 0; i < str.length; i++) {
+        h = ((h << 5) - h) + str.charCodeAt(i);
+        h |= 0;
+      }
+      return h;
+    }
+
+    /**
+     * Giải mã mảng câu hỏi gọn từ gói chia sẻ về cấu trúc câu hỏi chuẩn của ứng dụng.
+     */
+    function expandSharedQuestions(rawList) {
+      if (!Array.isArray(rawList)) return [];
+      return rawList.map((item, idx) => {
+        // Hỗ trợ cả cấu trúc gọn (q, o, c) lẫn cấu trúc đầy đủ (question, options, correctIndex)
+        const questionText = item.question !== undefined ? item.question : (item.q || '');
+        const options = Array.isArray(item.options) ? item.options : (Array.isArray(item.o) ? item.o : []);
+        const correctIndex = item.correctIndex !== undefined ? item.correctIndex : (item.c || 0);
+        const optImgs = Array.isArray(item.optionImages) ? item.optionImages : (Array.isArray(item.oimg) ? item.oimg : []);
+        const image = item.image || item.img || null;
+        return {
+          id: idx + 1,
+          number: item.number || item.n || (idx + 1),
+          question: questionText,
+          options,
+          optionImages: optImgs.some(Boolean) ? optImgs : [],
+          correctIndex: Math.min(Math.max(0, correctIndex), Math.max(0, options.length - 1)),
+          image,
+          hasImagePlaceholder: !image && !!(item.hasImagePlaceholder || item.ph),
+          note: item.note || item.nt || ''
+        };
+      });
+    }
+
+    /**
+     * Lấy bộ đề đang chọn để chia sẻ (có kiểm tra quyền mở khóa nếu bộ đề đặt mật khẩu).
+     */
+    function withSelectedShareDeck(callback) {
+      const sel = document.getElementById('shareDeckSelect');
+      const deck = decks.find(d => d.id === (sel ? sel.value : activeDeckId)) || getActiveDeck();
+      if (!deck) {
+        showToast('Không tìm thấy bộ đề để chia sẻ!', 'error');
+        return;
+      }
+      if (!deck.questions || deck.questions.length === 0) {
+        showToast('Bộ đề này chưa có câu hỏi nào để chia sẻ!', 'error');
+        return;
+      }
+      requireDeckAccess(deck, 'view', 'Nhập mật khẩu để tạo gói chia sẻ cho bộ đề này.', () => callback(deck));
+    }
+
+    /**
+     * Tạo Link chia sẻ trực tuyến dạng URL#share=...
+     */
+    function generateShareLink() {
+      withSelectedShareDeck((deck) => {
+        const includeImgs = !!document.getElementById('shareIncludeImagesToggle')?.checked;
+        const pkg = buildSharePackage(deck, includeImgs);
+        const encoded = compressSharePayload(pkg);
+        const baseUrl = window.location.href.split('#')[0];
+        const shareUrl = `${baseUrl}#share=${encoded}`;
+
+        const box = document.getElementById('shareOutputBox');
+        const label = document.getElementById('shareOutputLabel');
+        const sizeEl = document.getElementById('shareOutputSize');
+        const txt = document.getElementById('shareOutputText');
+        const warn = document.getElementById('shareOutputWarning');
+
+        label.textContent = 'Link chia sẻ trực tuyến';
+        sizeEl.textContent = `${shareUrl.length.toLocaleString('vi-VN')} ký tự`;
+        txt.value = shareUrl;
+        box.classList.remove('hidden');
+
+        const warnings = [];
+        if (window.location.protocol === 'file:' || baseUrl.startsWith('about:') || baseUrl.startsWith('blob:')) {
+          warnings.push('Bạn đang mở trang ở chế độ nội bộ/xem trước (không có địa chỉ web công khai). Để gửi cho người khác qua Zalo/Messenger, hãy dùng nút <strong>Tải file HTML tự chạy (.html)</strong> hoặc <strong>Tạo Mã chia sẻ nhanh</strong>.');
+        }
+        if (shareUrl.length > 20000) {
+          warnings.push('Link hơi dài (do nhiều câu hỏi hoặc kèm ảnh) có thể bị một số ứng dụng chat cắt bớt. Khuyên dùng <strong>Tải file HTML tự chạy (.html)</strong> hoặc <strong>Tải gói đề chia sẻ (.json)</strong>.');
+        }
+        if (warnings.length > 0) {
+          warn.innerHTML = '<i class="fa-solid fa-triangle-exclamation mr-1"></i>' + warnings.join(' ');
+          warn.classList.remove('hidden');
+        } else {
+          warn.classList.add('hidden');
+        }
+
+        const copied = copyTextToClipboard(shareUrl);
+        showToast(copied ? 'Đã tạo và sao chép Link chia sẻ!' : 'Đã tạo Link chia sẻ!', 'success');
+      });
+    }
+
+    /**
+     * Tạo Mã chia sẻ nhanh (EPU-SHARE:...) để gửi qua tin nhắn.
+     */
+    function generateShareCode() {
+      withSelectedShareDeck((deck) => {
+        const includeImgs = !!document.getElementById('shareIncludeImagesToggle')?.checked;
+        const pkg = buildSharePackage(deck, includeImgs);
+        const code = SHARE_CODE_PREFIX + compressSharePayload(pkg);
+
+        const box = document.getElementById('shareOutputBox');
+        const label = document.getElementById('shareOutputLabel');
+        const sizeEl = document.getElementById('shareOutputSize');
+        const txt = document.getElementById('shareOutputText');
+        const warn = document.getElementById('shareOutputWarning');
+
+        label.textContent = 'Mã chia sẻ nhanh (Gửi mã này -> Người nhận dán vào mục Chia sẻ)';
+        sizeEl.textContent = `${code.length.toLocaleString('vi-VN')} ký tự`;
+        txt.value = code;
+        box.classList.remove('hidden');
+
+        if (code.length > 25000) {
+          warn.innerHTML = '<i class="fa-solid fa-triangle-exclamation mr-1"></i>Mã chia sẻ khá dài. Nếu ứng dụng nhắn tin giới hạn ký tự, hãy dùng nút <strong>Tải file HTML tự chạy (.html)</strong> hoặc <strong>Tải gói đề chia sẻ (.json)</strong> ở ngay bên dưới.';
+          warn.classList.remove('hidden');
+        } else {
+          warn.classList.add('hidden');
+        }
+
+        const copied = copyTextToClipboard(code);
+        showToast(copied ? 'Đã tạo và sao chép Mã chia sẻ!' : 'Đã tạo Mã chia sẻ!', 'success');
+      });
+    }
+
+    function copyShareOutput() {
+      const txt = document.getElementById('shareOutputText');
+      if (!txt || !txt.value) return;
+      const ok = copyTextToClipboard(txt.value);
+      showToast(ok ? 'Đã sao chép vào bộ nhớ tạm!' : 'Hãy bôi đen ô văn bản và nhấn Ctrl+C để sao chép.', ok ? 'success' : 'info');
+    }
+
+    /**
+     * Xuất file gói đề chia sẻ (.json) giữ nguyên 100% ảnh, không kèm tiến độ người gửi.
+     */
+    function downloadShareJSON() {
+      withSelectedShareDeck((deck) => {
+        const pkg = buildSharePackage(deck, true);
+        const blob = new Blob([JSON.stringify(pkg, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ChiaSe_${deck.name.replace(/[^a-zA-Z0-9\u00C0-\u1EF9_-]+/g, '_')}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Đã tải xuống gói đề chia sẻ (.json)!', 'success');
+      });
+    }
+
+    /**
+     * Xuất file HTML tự chạy (.html) nhúng sẵn bộ đề chia sẻ (100% ảnh, giao diện đầy đủ, tự lưu tiến trình người nhận).
+     */
+    function downloadStandaloneHtml() {
+      withSelectedShareDeck((deck) => {
+        if (!INITIAL_HEAD_HTML || !INITIAL_BODY_HTML) {
+          showToast('Không thể tạo bản chụp HTML trong môi trường này. Hãy dùng Tải gói đề chia sẻ (.json)!', 'error');
+          return;
+        }
+        const pkg = buildSharePackage(deck, true);
+        const safeJson = JSON.stringify(pkg)
+          .replace(/</g, '\\u003c')
+          .replace(/>/g, '\\u003e')
+          .replace(/&/g, '\\u0026');
+
+        const embeddedScript = `<script data-embedded-share="1">window.__EMBEDDED_SHARED_DECK__ = ${safeJson};<\/script>`;
+        const htmlContent = `<!DOCTYPE html>\n<html lang="vi" class="light">\n<head>\n${INITIAL_HEAD_HTML}\n</head>\n<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200">\n${embeddedScript}\n${INITIAL_BODY_HTML}\n</body>\n</html>`;
+
+        const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `DeThi_${deck.name.replace(/[^a-zA-Z0-9\u00C0-\u1EF9_-]+/g, '_')}.html`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Đã tạo file HTML tự chạy! Gửi file này cho bạn bè mở là làm bài và tự lưu tiến trình ngay.', 'success');
+      });
+    }
+
+    /**
+     * Xử lý khi người dùng dán Link (#share=...) hoặc Mã chia sẻ (EPU-SHARE:...) vào ô Nhận đề.
+     */
+    function handleReceiveShareInput() {
+      const inp = document.getElementById('receiveShareInput');
+      const raw = (inp ? inp.value : '').trim();
+      if (!raw) {
+        showToast('Vui lòng dán Link hoặc Mã chia sẻ vào ô trước!', 'error');
+        return;
+      }
+
+      try {
+        let encoded = raw;
+        const hashIdx = raw.indexOf('#share=');
+        if (hashIdx !== -1) {
+          encoded = raw.slice(hashIdx + 7).split('&')[0].trim();
+        } else if (raw.startsWith(SHARE_CODE_PREFIX)) {
+          encoded = raw.slice(SHARE_CODE_PREFIX.length).trim();
+        }
+
+        // Hỗ trợ trường hợp người dùng dán trực tiếp JSON gói chia sẻ
+        let pkg = null;
+        if (encoded.startsWith('{')) {
+          pkg = JSON.parse(encoded);
+        } else {
+          pkg = decompressSharePayload(encoded);
+        }
+
+        if (!pkg || !Array.isArray(pkg.questions) || pkg.questions.length === 0) {
+          showToast('Link hoặc Mã chia sẻ không hợp lệ hoặc đã bị thiếu ký tự!', 'error');
+          return;
+        }
+        if (inp) inp.value = '';
+        presentIncomingSharedDeck(pkg);
+      } catch (err) {
+        console.error(err);
+        showToast('Không thể giải mã nội dung chia sẻ: ' + err.message, 'error');
+      }
+    }
+
+    /**
+     * Xử lý khi người dùng tải lên file gói đề chia sẻ (.json).
+     */
+    async function handleReceiveShareFile(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        let pkg = null;
+
+        if (data && data.app === 'LTDKTD2_EPU_SHARE' && Array.isArray(data.questions)) {
+          pkg = data;
+        } else if (data && data.deck && Array.isArray(data.deck.questions)) {
+          pkg = {
+            v: 1,
+            app: 'LTDKTD2_EPU_SHARE',
+            shareId: 'sh_file_' + Math.abs(hashStringQuick(data.deck.name + '_' + data.deck.questions.length)).toString(36),
+            name: data.deck.name || file.name.replace(/\.json$/i, ''),
+            subject: data.deck.subject || 'Chưa phân loại',
+            description: data.deck.description || '',
+            sharedBy: 'File chia sẻ',
+            message: '',
+            defaultTab: 'practice',
+            readOnly: false,
+            sharedAt: new Date().toISOString(),
+            questions: data.deck.questions
+          };
+        } else if (Array.isArray(data)) {
+          pkg = {
+            v: 1,
+            app: 'LTDKTD2_EPU_SHARE',
+            shareId: 'sh_file_' + Math.abs(hashStringQuick(file.name + '_' + data.length)).toString(36),
+            name: file.name.replace(/\.json$/i, ''),
+            subject: 'Được chia sẻ',
+            description: '',
+            sharedBy: 'File chia sẻ',
+            message: '',
+            defaultTab: 'practice',
+            readOnly: false,
+            sharedAt: new Date().toISOString(),
+            questions: data
+          };
+        }
+
+        if (!pkg || !Array.isArray(pkg.questions) || pkg.questions.length === 0) {
+          showToast('File không phải gói đề chia sẻ hợp lệ!', 'error');
+          return;
+        }
+        presentIncomingSharedDeck(pkg);
+      } catch (err) {
+        showToast('Lỗi đọc file chia sẻ: ' + err.message, 'error');
+      } finally {
+        e.target.value = '';
+      }
+    }
+
+    /**
+     * Tự động kiểm tra gói chia sẻ khi mở trang (từ file HTML tự chạy hoặc URL #share=...).
+     */
+    async function checkIncomingSharedDeckOnLoad() {
+      try {
+        if (window.__EMBEDDED_SHARED_DECK__) {
+          const pkg = window.__EMBEDDED_SHARED_DECK__;
+          window.__EMBEDDED_SHARED_DECK__ = null;
+          presentIncomingSharedDeck(pkg);
+          return;
+        }
+        const hash = window.location.hash || '';
+        if (hash.startsWith('#share=')) {
+          const encoded = hash.slice(7).split('&')[0];
+          const pkg = decompressSharePayload(encoded);
+          if (pkg && Array.isArray(pkg.questions) && pkg.questions.length > 0) {
+            // Xóa hash sau khi đọc để tránh bật lại modal khi tải lại không cần thiết
+            if (window.history && window.history.replaceState) {
+              window.history.replaceState(null, '', window.location.pathname + window.location.search);
+            }
+            presentIncomingSharedDeck(pkg);
+          }
+        }
+      } catch (err) {
+        console.warn('Shared deck decode warning:', err);
+        showToast('Không thể đọc link chia sẻ (link có thể bị cắt bớt hoặc lỗi định dạng).', 'error');
+      }
+    }
+
+    /**
+     * Mở hộp thoại chào mừng khi nhận một bộ đề chia sẻ; tự phát hiện nếu người dùng đã có tiến độ lưu sẵn trên máy.
+     */
+    function presentIncomingSharedDeck(pkg) {
+      pendingIncomingSharePkg = pkg;
+      const expandedQs = expandSharedQuestions(pkg.questions);
+      const existingDeck = decks.find(d => d.sharedMeta && d.sharedMeta.shareId === pkg.shareId);
+
+      document.getElementById('swDeckName').textContent = pkg.name || 'Bộ đề được chia sẻ';
+      document.getElementById('swDeckMeta').textContent = `${expandedQs.length} câu hỏi • Môn: ${pkg.subject || 'Chưa phân loại'} • Chia sẻ bởi: ${pkg.sharedBy || 'Ẩn danh'}`;
+
+      const msgBox = document.getElementById('swMessageBox');
+      if (pkg.message) {
+        document.getElementById('swMessageText').textContent = pkg.message;
+        msgBox.classList.remove('hidden');
+      } else {
+        msgBox.classList.add('hidden');
+      }
+
+      const progBox = document.getElementById('swExistingProgressBox');
+      const startBtn = document.getElementById('swStartBtn');
+      const resetBtn = document.getElementById('swResetBtn');
+      const doneCount = existingDeck && existingDeck.progress ? Object.keys(existingDeck.progress).length : 0;
+
+      if (existingDeck && doneCount > 0) {
+        document.getElementById('swExistingProgressText').textContent = `Đã tìm thấy tiến trình lưu sẵn trên máy này (${doneCount}/${existingDeck.questions.length} câu đã làm). Bạn có thể tiếp tục làm ngay!`;
+        progBox.classList.remove('hidden');
+        startBtn.textContent = `Tiếp tục làm bài (${doneCount}/${existingDeck.questions.length} câu)`;
+        resetBtn.classList.remove('hidden');
+      } else {
+        progBox.classList.add('hidden');
+        startBtn.textContent = pkg.defaultTab === 'exam' ? 'Lưu vào máy & Vào thi thử ngay' : 'Lưu vào máy & Bắt đầu ôn luyện';
+        resetBtn.classList.add('hidden');
+      }
+
+      document.getElementById('swLearnerNameInput').value = settings.learnerName || '';
+      document.getElementById('sharedWelcomeModal').classList.remove('hidden');
+    }
+
+    function closeSharedWelcomeModal() {
+      document.getElementById('sharedWelcomeModal').classList.add('hidden');
+      pendingIncomingSharePkg = null;
+    }
+
+    /**
+     * Xác nhận lưu bộ đề được chia sẻ vào máy người nhận và bắt đầu / tiếp tục làm bài.
+     * @param {boolean} resetProgress - true nếu người dùng chọn làm lại từ đầu
+     */
+    async function confirmStartSharedDeck(resetProgress = false) {
+      if (!pendingIncomingSharePkg) return;
+      const pkg = pendingIncomingSharePkg;
+
+      const enteredName = (document.getElementById('swLearnerNameInput').value || '').trim();
+      if (enteredName !== (settings.learnerName || '')) {
+        settings.learnerName = enteredName;
+        await dbSet('settings', settings);
+        applySettingsUI();
+      }
+
+      const expandedQs = expandSharedQuestions(pkg.questions);
+      const now = new Date().toISOString();
+      let targetDeck = decks.find(d => d.sharedMeta && d.sharedMeta.shareId === pkg.shareId);
+
+      if (targetDeck) {
+        // Cập nhật đề nếu cần nhưng GIỮ NGUYÊN tiến độ đã lưu (trừ khi người dùng chọn làm lại từ đầu)
+        targetDeck.name = pkg.name || targetDeck.name;
+        targetDeck.subject = pkg.subject || targetDeck.subject;
+        targetDeck.description = pkg.description || targetDeck.description;
+        targetDeck.questions = expandedQs;
+        targetDeck.updatedAt = now;
+        targetDeck.sharedMeta = {
+          shareId: pkg.shareId,
+          sharedBy: pkg.sharedBy || 'Ẩn danh',
+          message: pkg.message || '',
+          sharedAt: pkg.sharedAt || now,
+          defaultTab: pkg.defaultTab || 'practice',
+          readOnly: !!pkg.readOnly
+        };
+        if (resetProgress) {
+          targetDeck.progress = {};
+          targetDeck.bookmarks = {};
+        }
+      } else {
+        targetDeck = {
+          id: 'deck_shared_' + Date.now(),
+          name: pkg.name || 'Bộ đề được chia sẻ',
+          subject: pkg.subject || 'Được chia sẻ',
+          description: pkg.description || `Chia sẻ bởi ${pkg.sharedBy || 'Ẩn danh'}`,
+          createdAt: now,
+          updatedAt: now,
+          questions: expandedQs,
+          progress: {},
+          bookmarks: {},
+          examHistory: [],
+          passwordHash: '',
+          passwordHint: '',
+          lockMode: 'none',
+          sharedMeta: {
+            shareId: pkg.shareId || ('sh_' + Date.now()),
+            sharedBy: pkg.sharedBy || 'Ẩn danh',
+            message: pkg.message || '',
+            sharedAt: pkg.sharedAt || now,
+            defaultTab: pkg.defaultTab || 'practice',
+            readOnly: !!pkg.readOnly
+          }
+        };
+        decks.push(targetDeck);
+      }
+
+      activeDeckId = targetDeck.id;
+      await dbSet('decks', decks);
+      await dbSet('activeDeckId', activeDeckId);
+
+      const targetTab = pkg.defaultTab === 'exam' ? 'exam' : 'practice';
+      closeSharedWelcomeModal();
+      loadActiveDeckIntoState();
+      applyPracticeFilters();
+      renderLibrary();
+      switchTab(targetTab);
+      showToast(`Đã mở "${targetDeck.name}" — tiến trình của bạn sẽ tự động lưu!`, 'success');
+    }
+
+    /**
+     * Hiển thị banner thông tin bộ đề chia sẻ & trạng thái tự lưu tiến trình ở tab Ôn luyện / Thi thử.
+     */
+    function renderSharedDeckBanner(currentTab) {
+      const banner = document.getElementById('sharedDeckBanner');
+      if (!banner) return;
+      const active = getActiveDeck();
+      const show = active && active.sharedMeta && (currentTab === 'practice' || currentTab === 'exam');
+      if (!show) {
+        banner.classList.add('hidden');
+        return;
+      }
+
+      const meta = active.sharedMeta;
+      const total = (active.questions || []).length;
+      const done = active.progress ? Object.keys(active.progress).length : 0;
+      const correct = active.progress ? Object.values(active.progress).filter(p => p && p.isCorrect).length : 0;
+      const learnerLabel = settings.learnerName ? `Người làm: ${settings.learnerName}` : 'Chế độ tự lưu nội bộ';
+
+      document.getElementById('sharedBannerSource').textContent = `Chia sẻ bởi: ${meta.sharedBy || 'Ẩn danh'}`;
+      document.getElementById('sharedBannerReadOnly').classList.toggle('hidden', !meta.readOnly);
+      document.getElementById('sharedBannerMeta').textContent = `${learnerLabel} • Đã làm ${done}/${total} câu (Đúng ${correct})${meta.message ? ' • "' + meta.message + '"' : ''}`;
+      banner.classList.remove('hidden');
+    }
+
+    /**
+     * Hiển thị danh sách các bộ đề được chia sẻ đã lưu trên máy kèm thanh tiến độ từng bộ.
+     */
+    function renderReceivedSharedDecksList() {
+      const listEl = document.getElementById('receivedSharedDecksList');
+      const badgeEl = document.getElementById('sharedDecksCountBadge');
+      if (!listEl || !badgeEl) return;
+
+      const sharedDecks = decks.filter(d => !!d.sharedMeta);
+      badgeEl.textContent = sharedDecks.length;
+
+      if (sharedDecks.length === 0) {
+        listEl.innerHTML = '<div class="text-center py-6 text-xs text-slate-400">Chưa có bộ đề được chia sẻ nào. Hãy dán Link/Mã hoặc tải File chia sẻ ở trên để bắt đầu!</div>';
+        return;
+      }
+
+      listEl.innerHTML = sharedDecks.map(d => {
+        const total = (d.questions || []).length;
+        const done = d.progress ? Object.keys(d.progress).length : 0;
+        const correct = d.progress ? Object.values(d.progress).filter(p => p && p.isCorrect).length : 0;
+        const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+        return `
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2.5">
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-bold text-slate-900 dark:text-white truncate">${escapeHtml(d.name)}</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                Bởi ${escapeHtml(d.sharedMeta.sharedBy || 'Ẩn danh')} • ${done}/${total} câu (${pct}% • Đúng ${correct})
+              </div>
+              <div class="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full mt-1.5 overflow-hidden">
+                <div class="h-full bg-emerald-500 transition-all" style="width:${pct}%"></div>
+              </div>
+            </div>
+            <button type="button" onclick="selectAndOpenDeck('${d.id}', '${d.sharedMeta.defaultTab === 'exam' ? 'exam' : 'practice'}')" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0">
+              Làm tiếp
+            </button>
+          </div>`;
+      }).join('');
+    }
+
+    /**
+     * Lưu tên người làm bài vào cài đặt nội bộ trên trình duyệt.
+     */
+    async function saveLearnerName() {
+      const inp = document.getElementById('learnerNameInput');
+      if (!inp) return;
+      settings.learnerName = inp.value.trim();
+      await dbSet('settings', settings);
+      renderSharedDeckBanner(document.getElementById('tab-practice').classList.contains('hidden') ? (document.getElementById('tab-exam').classList.contains('hidden') ? 'share' : 'exam') : 'practice');
+      showToast(settings.learnerName ? `Đã lưu tên người làm bài: ${settings.learnerName}` : 'Đã xóa tên hiển thị (chế độ ẩn danh)', 'success');
+    }
+
+    /**
+     * Sao chép nhanh báo cáo tiến độ & kết quả thi thử của người làm bài để gửi báo cáo cho giáo viên / nhóm.
+     */
+    function copyLearnerProgressReport() {
+      const active = getActiveDeck();
+      if (!active) return;
+      const total = (active.questions || []).length;
+      const vals = Object.values(active.progress || {});
+      const done = vals.length;
+      const correct = vals.filter(v => v && v.isCorrect).length;
+      const wrong = done - correct;
+      const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+      const learner = settings.learnerName || 'Học viên (chưa đặt tên)';
+      const latestExam = Array.isArray(active.examHistory) && active.examHistory.length > 0 ? active.examHistory[0] : null;
+
+      let report = `📊 BÁO CÁO TIẾN ĐỘ LÀM BÀI\n`;
+      report += `• Người làm bài: ${learner}\n`;
+      report += `• Bộ đề: ${active.name}\n`;
+      report += `• Tiến độ ôn luyện: ${done}/${total} câu (${pct}%) — Đúng: ${correct}, Sai: ${wrong}\n`;
+      if (latestExam) {
+        report += `• Bài thi thử gần nhất: ${Number(latestExam.score).toFixed(2)}/10 (Đúng ${latestExam.correct}/${latestExam.total} câu, thời gian ${formatSeconds(latestExam.elapsedSeconds)})\n`;
+      }
+      report += `• Thời điểm: ${new Date().toLocaleString('vi-VN')}`;
+
+      const ok = copyTextToClipboard(report);
+      showToast(ok ? 'Đã sao chép báo cáo tiến độ! Bạn có thể dán gửi qua Zalo/Messenger.' : 'Không thể sao chép tự động.', ok ? 'success' : 'error');
+    }
+
+    // =========================================================================
     // 11. MODALS, LIGHTBOX, TOAST, KEYBOARD & DRAG/PASTE LISTENERS
     // =========================================================================
     function openLightbox(src) {
@@ -4306,25 +5303,29 @@ D. Trên trục thực dương của mặt phẳng z
 
       // Drag & Drop image in Edit Modal
       const dropZone = document.getElementById('editImgDropZone');
-      dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('border-indigo-500'); });
-      dropZone.addEventListener('dragleave', () => dropZone.classList.remove('border-indigo-500'));
-      dropZone.addEventListener('drop', (e) => {
-        e.preventDefault();
-        dropZone.classList.remove('border-indigo-500');
-        if (e.dataTransfer.files[0]) handleEditImageFile(e.dataTransfer.files[0]);
-      });
+      if (dropZone) {
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('border-indigo-500'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('border-indigo-500'));
+        dropZone.addEventListener('drop', (e) => {
+          e.preventDefault();
+          dropZone.classList.remove('border-indigo-500');
+          if (e.dataTransfer.files[0]) handleEditImageFile(e.dataTransfer.files[0]);
+        });
+      }
 
       // Drag & Drop file in Import Zone
       const impZone = document.getElementById('importDropZone');
-      impZone.addEventListener('dragover', (e) => { e.preventDefault(); impZone.classList.add('border-indigo-500'); });
-      impZone.addEventListener('dragleave', () => impZone.classList.remove('border-indigo-500'));
-      impZone.addEventListener('drop', (e) => {
-        e.preventDefault();
-        impZone.classList.remove('border-indigo-500');
-        if (e.dataTransfer.files[0]) {
-          handleImportFile({ target: { files: e.dataTransfer.files, value: '' } });
-        }
-      });
+      if (impZone) {
+        impZone.addEventListener('dragover', (e) => { e.preventDefault(); impZone.classList.add('border-indigo-500'); });
+        impZone.addEventListener('dragleave', () => impZone.classList.remove('border-indigo-500'));
+        impZone.addEventListener('drop', (e) => {
+          e.preventDefault();
+          impZone.classList.remove('border-indigo-500');
+          if (e.dataTransfer.files[0]) {
+            handleImportFile({ target: { files: e.dataTransfer.files, value: '' } });
+          }
+        });
+      }
     }
 
     window.addEventListener('DOMContentLoaded', initApp);
